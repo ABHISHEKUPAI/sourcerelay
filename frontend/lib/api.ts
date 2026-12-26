@@ -204,6 +204,20 @@ export interface ClarificationApproveResponse {
   audio_mime_type: string | null;
 }
 
+export interface RagChunk {
+  artifact_id: string;
+  document_name: string;
+  location: string;
+  text: string;
+  similarity: number;
+}
+
+export interface RagAskResponse {
+  answer: string;
+  cited_documents: string[];
+  chunks: RagChunk[];
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -373,4 +387,20 @@ export function approveClarification(
 
 export function getArtifactFileUrl(projectId: string, artifactId: string): string {
   return `${API_BASE_URL}/api/projects/${projectId}/artifacts/${artifactId}/file`;
+}
+
+export function getAuditAudioUrl(projectId: string, eventId: string): string {
+  return `${API_BASE_URL}/api/projects/${projectId}/audit-audio/${eventId}`;
+}
+
+export function askProjectAssistant(
+  projectId: string,
+  question: string,
+  topK = 5
+): Promise<RagAskResponse> {
+  return requestJson<RagAskResponse>(`/api/projects/${projectId}/ask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, top_k: topK }),
+  });
 }

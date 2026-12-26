@@ -5,6 +5,7 @@ Mounts modular API routers for projects/specs, suppliers/artifacts/comparison,
 HITL LangGraph clarifications, and Sarvam diagnostic verification.
 """
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
@@ -12,17 +13,28 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.api.artifacts import router as artifacts_router
+from app.api.assistant import router as assistant_router
 from app.api.clarifications import router as clarifications_router
 from app.api.projects import router as projects_router
 from app.api.sarvam_verify import router as sarvam_verify_router
 from app.core.config import get_settings
-from app.db.session import check_db_connection
+from app.db.session import check_db_connection, init_db
 
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Ensure newly added tables (e.g. artifact_chunks) exist when DB is reachable.
+    if check_db_connection():
+        init_db()
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
+    lifespan=lifespan,
     description=(
         "AI-powered multimodal sourcing intelligence backend connecting "
         "international buyers with Indian manufacturers via Sarvam AI."
@@ -42,6 +54,7 @@ app.add_middleware(
 app.include_router(projects_router)
 app.include_router(artifacts_router)
 app.include_router(clarifications_router)
+app.include_router(assistant_router)
 app.include_router(sarvam_verify_router)
 
 

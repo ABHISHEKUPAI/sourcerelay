@@ -25,6 +25,7 @@ from app.services.compliance import (
     SupplierComplianceReport,
     evaluate_supplier_compliance,
 )
+from app.services.rag import index_artifact_chunks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STORAGE_ROOT = REPO_ROOT / "backend" / "storage" / "projects"
@@ -329,6 +330,9 @@ def ingest_supplier_artifact(
     )
     db.add(artifact)
     db.flush()
+
+    if guardrail.is_safe:
+        index_artifact_chunks(db, artifact, supplier_name=supplier.name)
 
     db.add(
         AuditEvent(

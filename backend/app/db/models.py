@@ -84,6 +84,12 @@ class Project(Base):
         cascade="all, delete-orphan",
         order_by="AuditEvent.created_at",
     )
+    chunks: Mapped[list["ArtifactChunk"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="ArtifactChunk.created_at",
+    )
 
 
 class ProductSpec(Base):
@@ -267,3 +273,46 @@ class AuditEvent(Base):
     )
 
     project: Mapped["Project"] = relationship(back_populates="audit_events")
+
+
+class ArtifactChunk(Base):
+    """
+    Indexed text chunk + 768-dim `embeddinggemma-2` vector scoped to a Project.
+
+    Security invariant: Only Prism-verified (`guardrail_status == 'safe'`)
+    artifacts and buyer intake artifacts are indexed here so prompt-injection
+    payloads never contaminate project RAG retrieval.
+    """
+
+    __tablename__ = "artifact_chunks"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    artifact_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("artifacts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("suppliers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    document_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    location: Mapped[str] = mapped_column(String(80), nullable=False, default="p.1")
+    chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+    project: Mapped["Project"] = relationship(back_populates="chunks")

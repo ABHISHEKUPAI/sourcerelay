@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bot,
   ClipboardCheck,
   FileStack,
   GitCompare,
@@ -17,10 +18,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DecisionClarificationTab } from "@/components/workspace/decision-clarification-tab";
+import { EvidenceAssistantDrawer } from "@/components/workspace/evidence-assistant-drawer";
 import { MismatchMatrixTab } from "@/components/workspace/mismatch-matrix-tab";
 import { SpecIntakeTab } from "@/components/workspace/spec-intake-tab";
 import { SuppliersUploadsTab } from "@/components/workspace/suppliers-uploads-tab";
 import {
+  Artifact,
+  EvidenceReference,
   ProjectDetail,
   Supplier,
   SupplierComparisonReport,
@@ -42,6 +46,11 @@ export function ProjectWorkspaceClient({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>("spec");
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [drawerMode, setDrawerMode] = useState<"evidence" | "assistant">("assistant");
+  const [selectedCitation, setSelectedCitation] =
+    useState<EvidenceReference | null>(null);
+  const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
 
   const reloadWorkspace = useCallback(async () => {
     try {
@@ -166,14 +175,27 @@ export function ProjectWorkspaceClient({
             </p>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void reloadWorkspace()}
-          >
-            <RefreshCw className="size-3.5" />
-            Refresh Workspace
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => {
+                setDrawerMode("assistant");
+                setDrawerOpen(true);
+              }}
+            >
+              <Bot className="size-3.5" />
+              Evidence &amp; AI Assistant
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void reloadWorkspace()}
+            >
+              <RefreshCw className="size-3.5" />
+              Refresh
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -216,6 +238,12 @@ export function ProjectWorkspaceClient({
               suppliers={suppliers}
               artifacts={project.artifacts}
               onUpdated={reloadWorkspace}
+              onSelectCitation={(artifact) => {
+                setSelectedArtifact(artifact);
+                setSelectedCitation(null);
+                setDrawerMode("evidence");
+                setDrawerOpen(true);
+              }}
             />
           </TabsContent>
 
@@ -224,6 +252,12 @@ export function ProjectWorkspaceClient({
               projectId={project.id}
               reports={reports}
               onRecompared={reloadWorkspace}
+              onSelectCitation={(ref) => {
+                setSelectedCitation(ref);
+                setSelectedArtifact(null);
+                setDrawerMode("evidence");
+                setDrawerOpen(true);
+              }}
             />
           </TabsContent>
 
@@ -238,6 +272,21 @@ export function ProjectWorkspaceClient({
           </TabsContent>
         </Tabs>
       </main>
+
+      <EvidenceAssistantDrawer
+        key={`${drawerMode}-${selectedArtifact?.id ?? selectedCitation?.document_name ?? "none"}`}
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        projectId={project.id}
+        artifacts={project.artifacts}
+        selectedCitation={selectedCitation}
+        selectedArtifact={selectedArtifact}
+        initialMode={drawerMode}
+        onSelectArtifact={(art) => {
+          setSelectedArtifact(art);
+          setSelectedCitation(null);
+        }}
+      />
     </div>
   );
 }

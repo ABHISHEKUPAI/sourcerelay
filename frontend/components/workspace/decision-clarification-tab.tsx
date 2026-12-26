@@ -29,6 +29,7 @@ import {
   SupplierComparisonReport,
   approveClarification,
   draftClarification,
+  getAuditAudioUrl,
 } from "@/lib/api";
 
 interface DecisionClarificationTabProps {
@@ -265,22 +266,43 @@ export function DecisionClarificationTab({
           </CardDescription>
         </CardHeader>
         <CardContent className="max-h-[540px] space-y-2.5 overflow-y-auto">
-          {[...auditEvents].reverse().map((ev) => (
-            <div key={ev.id} className="space-y-1 rounded-lg border p-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  {ev.event_type}
-                </Badge>
-                <span className="text-[11px] text-muted-foreground">
-                  {ev.actor}
-                </span>
+          {[...auditEvents].reverse().map((ev) => {
+            const hindiText =
+              typeof ev.payload?.hindi_text === "string"
+                ? ev.payload.hindi_text
+                : null;
+            const hasAudio =
+              ev.event_type === "clarification_approved_and_synthesized" &&
+              typeof ev.payload?.audio_storage_path === "string";
+            return (
+              <div key={ev.id} className="space-y-1.5 rounded-lg border p-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {ev.event_type}
+                  </Badge>
+                  <span className="text-[11px] text-muted-foreground">
+                    {ev.actor}
+                  </span>
+                </div>
+                <p className="text-sm leading-snug">{ev.summary}</p>
+                {hindiText && (
+                  <p className="rounded bg-muted/40 p-2 text-xs">
+                    {hindiText}
+                  </p>
+                )}
+                {hasAudio && (
+                  <audio
+                    controls
+                    className="h-8 w-full"
+                    src={getAuditAudioUrl(projectId, ev.id)}
+                  />
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  {new Date(ev.created_at).toLocaleString()}
+                </p>
               </div>
-              <p className="text-sm leading-snug">{ev.summary}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {new Date(ev.created_at).toLocaleString()}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
     </div>
