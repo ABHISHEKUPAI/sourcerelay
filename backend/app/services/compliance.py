@@ -1,16 +1,18 @@
 """
-Category-agnostic, pure-Python deterministic compliance, missing-field, and
-cross-document contradiction engine.
+Category-agnostic, pure-Python deterministic compliance, missing-field,
+currency/unit validation, and cross-document contradiction engine.
 
 Architectural boundary:
-ALL arithmetic, threshold checks, Incoterm mismatch logic, missing-field audits,
-and cross-document contradiction detection run here deterministically in Python —
+ALL arithmetic, FX conversions, unit compatibility checks, threshold rules,
+missing-field audits, and contradiction detection run deterministically in Python —
 NEVER inside an LLM prompt.
 
-Supports:
-1. Universal commercial checks (Unit Price, MOQ, Lead Time, Incoterm, Exclusions)
-2. Dynamic `technical_specs[]` rules evaluated by `rule_type`:
-   `numeric_min` | `numeric_max` | `numeric_tolerance` | `exact` | `boolean`
+Strict Overall Status Rules:
+- `compliant`: 0 critical deviations, 0 contradictions, 0 prompt injections,
+  0 missing mandatory specs, and 0 unverified units/currencies.
+- `insufficient_data`: 0 critical deviations/contradictions/injections, but
+  mandatory specs are missing, extraction is empty, or unit/currency is unverified.
+- `non_compliant`: >= 1 critical deviation, contradiction, or quarantined injection.
 """
 
 from dataclasses import dataclass, field
@@ -34,8 +36,55 @@ UNIVERSAL_CONTRADICTION_FIELDS: tuple[str, ...] = (
     "incoterm",
 )
 
-# Incoterms where main carriage / destination customs are NOT covered.
 ORIGIN_ONLY_INCOTERMS: set[str] = {"EXW", "FCA", "FAS", "FOB"}
+
+# Configurable approximate FX conversion rates to USD (clearly marked as estimated).
+DEFAULT_FX_TO_USD: dict[str, float] = {
+    "USD": 1.0,
+    "INR": 0.0119,
+    "EUR": 1.08,
+    "GBP": 1.27,
+}
+
+CURRENCY_ALIASES: dict[str, str] = {
+    "$": "USD",
+    "US$": "USD",
+    "USD": "USD",
+    "DOLLAR": "USD",
+    "DOLLARS": "USD",
+    "₹": "INR",
+    "RS": "INR",
+    "INR": "INR",
+    "RUPEE": "INR",
+    "RUPEES": "INR",
+    "€": "EUR",
+    "EUR": "EUR",
+    "EURO": "EUR",
+    "£": "GBP",
+    "GBP": "GBP",
+    "POUND": "GBP",
+}
+
+UNIT_ALIASES: dict[str, str] = {
+    "gsm": "gsm",
+    "g/m2": "gsm",
+    "pcs": "pcs",
+    "pc": "pcs",
+    "piece": "pcs",
+    "pieces": "pcs",
+    "units": "pcs",
+    "unit": "pcs",
+    "%": "%",
+    "pct": "%",
+    "percent": "%",
+    "mm": "mm",
+    "millimeter": "mm",
+    "millimeters": "mm",
+    "cm": "cm",
+    "ect": "ect",
+    "days": "days",
+    "day": "days",
+}
 
 
 @dataclass
@@ -56,12 +105,15 @@ class SupplierComplianceReport:
     supplier_name: str
     supplier_type: str
     spec_version: int
-    technical_status: str  # compliant | non_compliant | incomplete
+    technical_status: str  # compliant | insufficient_data | non_compliant
     commercial_summary: dict[str, Any]
     technical_values: dict[str, Any]
     evidence_summary: dict[str, Any]
     contradictions_count: int
     guardrail_flags_count: int
+    quoted_spec_versions: list[int] = field(default_factory=list)
+    is_stale_spec: bool = False
+    critical_count: int = 0
     deviations: list[ComplianceDeviation] = field(default_factory=list)
 
 
@@ -104,6 +156,97 @@ def _to_bool(value: Any) -> bool | None:
     if lowered in {"false", "no", "excluded", "extra", "0"}:
         return False
     return None
+
+
+def _normalize_unit(raw_unit: str | None) -> str | None:
+    if not raw_unit or not raw_unit.strip():
+        return None
+    cleaned = raw_unit.strip().lower()
+    return UNIT_ALIASES.get(cleaned, cleaned)
+
+
+def _extract_numeric_and_check_unit(
+    obs_raw: Any,
+    expected_unit: str | None,
+) -> tuple[float | None, str | None]:
+    """
+    Parse a numeric observation while catching incompatible or missing units.
+    Returns `(numeric_value, unit_error_reason_or_none)`.
+    """
+    if isinstance(obs_raw, (int, float)) and not isinstance(obs_raw, bool):
+        return float(obs_raw), None
+
+    text = str(obs_raw).strip()
+    num_match = re.search(r"-?\d+(?:\.\d+)?", text.replace(",", ""))
+    if not num_match:
+        return None, f"Non-numeric value `{text}` cannot be verified against numeric spec."
+
+    num = float(num_match.group(0))
+    remainder = (
+        text[: num_match.start()] + " " + text[num_match.end() :]
+    ).strip()
+
+    if remainder:
+        # Extract alphabetical/% unit tokens from remainder
+        unit_tokens = re.findall(r"[a-zA-Z/%]+", remainder)
+        if unit_tokens and expected_unit:
+            norm_expected = _normalize_unit(expected_unit)
+            norm_found = [_normalize_unit(tok) for tok in unit_tokens]
+            if norm_expected and norm_expected not in norm_found:
+                return (
+                    None,
+                    f"Unit mismatch: observed `{remainder}` instead of expected `{expected_unit}`.",
+                )
+
+    return num, None
+
+
+def _normalize_currency(raw_currency: Any) -> str | None:
+    if _is_missing(raw_currency):
+        return None
+    token = str(raw_currency).strip().upper()
+    return CURRENCY_ALIASES.get(token, token)
+
+
+def _resolve_price_to_usd(
+    raw_price: Any,
+    raw_currency: Any,
+    fx_rates: dict[str, float] | None = None,
+) -> tuple[float | None, str | None, str | None]:
+    """
+    Deterministically convert a quoted price to USD using configured FX rates.
+    Returns `(usd_price, fx_note_or_none, error_reason_or_none)`.
+    """
+    if _is_missing(raw_price):
+        return None, None, None
+
+    if isinstance(raw_price, str):
+        # Check for inline currency symbol/code inside string price (e.g. "INR 350")
+        if _is_missing(raw_currency):
+            for sym, code in CURRENCY_ALIASES.items():
+                if sym in raw_price.upper():
+                    raw_currency = code
+                    break
+
+    num = _to_float(raw_price)
+    if num is None:
+        return None, None, f"Ambiguous non-numeric unit price `{raw_price}`."
+
+    rates = fx_rates or DEFAULT_FX_TO_USD
+    curr = _normalize_currency(raw_currency)
+    if curr is None or curr == "USD":
+        return num, None, None
+
+    if curr in rates:
+        converted = round(num * rates[curr], 4)
+        note = f"Estimated FX conversion ({num:g} {curr} → ${converted:.2f} USD)"
+        return converted, note, None
+
+    return (
+        None,
+        None,
+        f"Unsupported or unverified currency `{curr}` on unit price `{raw_price}`.",
+    )
 
 
 def _normalize_incoterm_code(raw: Any) -> str | None:
@@ -189,10 +332,11 @@ def detect_cross_artifact_contradictions(
     technical_specs: list[dict[str, Any]] | None = None,
 ) -> list[ComplianceDeviation]:
     """
-    Detect contradictions across two or more safe artifacts from the SAME supplier
-    across universal commercial fields AND dynamic `technical_specs[]` keys.
+    Detect contradictions across two or more ACTIVE (non-superseded) safe
+    artifacts from the SAME supplier.
     """
-    if len(safe_artifacts) < 2:
+    active = [a for a in safe_artifacts if not a.get("superseded_by_id")]
+    if len(active) < 2:
         return []
 
     check_fields: list[tuple[str, str | None]] = [
@@ -206,7 +350,7 @@ def detect_cross_artifact_contradictions(
             seen.add(key)
 
     contradictions: list[ComplianceDeviation] = []
-    ordered = sorted(safe_artifacts, key=lambda a: str(a.get("created_at", "")))
+    ordered = sorted(active, key=lambda a: str(a.get("created_at", "")))
 
     for field_name, rule_type in check_fields:
         populated: list[tuple[dict[str, Any], Any]] = []
@@ -246,21 +390,22 @@ def detect_cross_artifact_contradictions(
 
 
 def _merge_latest_fields(
-    safe_artifacts: list[dict[str, Any]],
+    active_safe_artifacts: list[dict[str, Any]],
     technical_keys: list[str],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, list[dict[str, Any]]]]:
     """
     Merge universal commercial fields and dynamic technical spec values across
-    a supplier's safe artifacts (latest non-missing artifact wins for display).
+    non-superseded safe artifacts (latest non-missing artifact wins).
     """
     merged_comm: dict[str, Any] = {f: MISSING_VALUE for f in UNIVERSAL_COMMERCIAL_FIELDS}
+    merged_comm["currency"] = MISSING_VALUE
     merged_comm["exclusions"] = []
     merged_tech: dict[str, Any] = {k: MISSING_VALUE for k in technical_keys}
     evidence_map: dict[str, list[dict[str, Any]]] = {}
 
-    ordered = sorted(safe_artifacts, key=lambda a: str(a.get("created_at", "")))
+    ordered = sorted(active_safe_artifacts, key=lambda a: str(a.get("created_at", "")))
     for art in ordered:
-        for f in UNIVERSAL_COMMERCIAL_FIELDS:
+        for f in (*UNIVERSAL_COMMERCIAL_FIELDS, "currency"):
             val = _get_artifact_field(art, f)
             if not _is_missing(val):
                 merged_comm[f] = val
@@ -288,19 +433,20 @@ def _evaluate_technical_item(
     item: dict[str, Any],
     obs_raw: Any,
     evidence: list[dict[str, Any]],
-) -> tuple[ComplianceDeviation | None, bool]:
+) -> tuple[ComplianceDeviation | None, bool, bool]:
     """
     Evaluate one dynamic `TechnicalSpecItem` deterministically by `rule_type`.
-    Returns `(deviation_or_none, is_missing_from_quote)`.
+    Returns `(deviation_or_none, is_missing_from_quote, is_unit_unverified)`.
     """
     key = str(item.get("key", ""))
     label = str(item.get("label") or key)
     target_raw = item.get("value")
-    unit = f" {item['unit']}" if item.get("unit") else ""
+    expected_unit = item.get("unit")
+    unit_suffix = f" {expected_unit}" if expected_unit else ""
     rule_type = str(item.get("rule_type") or "exact")
 
     if _is_missing(target_raw):
-        return None, False
+        return None, False, False
 
     if _is_missing(obs_raw):
         return (
@@ -308,64 +454,79 @@ def _evaluate_technical_item(
                 axis="evidence_missing",
                 field_name=key,
                 severity="warning",
-                expected_value=f"{target_raw}{unit}",
+                expected_value=f"{target_raw}{unit_suffix}",
                 observed_value=MISSING_VALUE,
                 rule_code="MISSING_EVIDENCE",
                 explanation=f"Supplier did not specify `{label}` across uploaded documents.",
                 evidence=[],
             ),
             True,
+            False,
         )
 
-    if rule_type == "numeric_min":
+    if rule_type in {"numeric_min", "numeric_max", "numeric_tolerance"}:
         target_num = _to_float(target_raw)
-        obs_num = _to_float(obs_raw)
-        if target_num is not None and obs_num is not None and obs_num + 1e-6 < target_num:
-            diff = target_num - obs_num
+        obs_num, unit_err = _extract_numeric_and_check_unit(obs_raw, expected_unit)
+        if unit_err is not None or obs_num is None:
             return (
                 ComplianceDeviation(
                     axis="technical",
                     field_name=key,
-                    severity="critical",
-                    expected_value=f">= {target_num:g}{unit}",
-                    observed_value=f"{obs_num:g}{unit}",
-                    rule_code="SPEC_BELOW_MIN",
-                    explanation=(
-                        f"Quoted {label} ({obs_num:g}{unit}) is {diff:g}{unit} below "
-                        f"minimum requirement ({target_num:g}{unit})."
-                    ),
+                    severity="warning",
+                    expected_value=f"{target_raw}{unit_suffix}",
+                    observed_value=str(obs_raw),
+                    rule_code="UNIT_OR_CURRENCY_UNVERIFIED",
+                    explanation=unit_err or f"Unable to verify unit for `{label}`.",
                     evidence=evidence,
                 ),
                 False,
+                True,
             )
 
-    elif rule_type == "numeric_max":
-        target_num = _to_float(target_raw)
-        obs_num = _to_float(obs_raw)
-        if target_num is not None and obs_num is not None and obs_num - 1e-6 > target_num:
-            diff = obs_num - target_num
-            return (
-                ComplianceDeviation(
-                    axis="technical",
-                    field_name=key,
-                    severity="critical",
-                    expected_value=f"<= {target_num:g}{unit}",
-                    observed_value=f"{obs_num:g}{unit}",
-                    rule_code="SPEC_ABOVE_MAX",
-                    explanation=(
-                        f"Quoted {label} ({obs_num:g}{unit}) exceeds maximum limit "
-                        f"({target_num:g}{unit}) by {diff:g}{unit}."
+        if rule_type == "numeric_min" and target_num is not None:
+            if obs_num + 1e-6 < target_num:
+                diff = target_num - obs_num
+                return (
+                    ComplianceDeviation(
+                        axis="technical",
+                        field_name=key,
+                        severity="critical",
+                        expected_value=f">= {target_num:g}{unit_suffix}",
+                        observed_value=f"{obs_num:g}{unit_suffix}",
+                        rule_code="SPEC_BELOW_MIN",
+                        explanation=(
+                            f"Quoted {label} ({obs_num:g}{unit_suffix}) is {diff:g}{unit_suffix} "
+                            f"below minimum requirement ({target_num:g}{unit_suffix})."
+                        ),
+                        evidence=evidence,
                     ),
-                    evidence=evidence,
-                ),
-                False,
-            )
+                    False,
+                    False,
+                )
 
-    elif rule_type == "numeric_tolerance":
-        target_num = _to_float(target_raw)
-        obs_num = _to_float(obs_raw)
-        tol = abs(float(item.get("tolerance") or 0.0))
-        if target_num is not None and obs_num is not None:
+        elif rule_type == "numeric_max" and target_num is not None:
+            if obs_num - 1e-6 > target_num:
+                diff = obs_num - target_num
+                return (
+                    ComplianceDeviation(
+                        axis="technical",
+                        field_name=key,
+                        severity="critical",
+                        expected_value=f"<= {target_num:g}{unit_suffix}",
+                        observed_value=f"{obs_num:g}{unit_suffix}",
+                        rule_code="SPEC_ABOVE_MAX",
+                        explanation=(
+                            f"Quoted {label} ({obs_num:g}{unit_suffix}) exceeds maximum limit "
+                            f"({target_num:g}{unit_suffix}) by {diff:g}{unit_suffix}."
+                        ),
+                        evidence=evidence,
+                    ),
+                    False,
+                    False,
+                )
+
+        elif rule_type == "numeric_tolerance" and target_num is not None:
+            tol = abs(float(item.get("tolerance") or 0.0))
             if obs_num + 1e-6 < target_num - tol:
                 diff = target_num - obs_num
                 return (
@@ -373,15 +534,16 @@ def _evaluate_technical_item(
                         axis="technical",
                         field_name=key,
                         severity="critical",
-                        expected_value=f"{target_num:g}{unit} (tol ±{tol:g})",
-                        observed_value=f"{obs_num:g}{unit}",
+                        expected_value=f"{target_num:g}{unit_suffix} (tol ±{tol:g})",
+                        observed_value=f"{obs_num:g}{unit_suffix}",
                         rule_code="SPEC_BELOW_TOLERANCE",
                         explanation=(
-                            f"Quoted {label} ({obs_num:g}{unit}) is {diff:g}{unit} below "
-                            f"buyer target ({target_num:g}{unit}, tol ±{tol:g})."
+                            f"Quoted {label} ({obs_num:g}{unit_suffix}) is {diff:g}{unit_suffix} "
+                            f"below buyer target ({target_num:g}{unit_suffix}, tol ±{tol:g})."
                         ),
                         evidence=evidence,
                     ),
+                    False,
                     False,
                 )
             if obs_num - 1e-6 > target_num + tol:
@@ -391,22 +553,38 @@ def _evaluate_technical_item(
                         axis="technical",
                         field_name=key,
                         severity="warning",
-                        expected_value=f"{target_num:g}{unit} (tol ±{tol:g})",
-                        observed_value=f"{obs_num:g}{unit}",
+                        expected_value=f"{target_num:g}{unit_suffix} (tol ±{tol:g})",
+                        observed_value=f"{obs_num:g}{unit_suffix}",
                         rule_code="SPEC_ABOVE_TOLERANCE",
                         explanation=(
-                            f"Quoted {label} ({obs_num:g}{unit}) exceeds upper tolerance "
-                            f"({target_num + tol:g}{unit}) by {diff - tol:g}{unit}."
+                            f"Quoted {label} ({obs_num:g}{unit_suffix}) exceeds upper tolerance "
+                            f"({target_num + tol:g}{unit_suffix}) by {diff - tol:g}{unit_suffix}."
                         ),
                         evidence=evidence,
                     ),
+                    False,
                     False,
                 )
 
     elif rule_type == "boolean":
         target_bool = _to_bool(target_raw)
         obs_bool = _to_bool(obs_raw)
-        if target_bool is not None and obs_bool is not None and target_bool != obs_bool:
+        if obs_bool is None:
+            return (
+                ComplianceDeviation(
+                    axis="technical",
+                    field_name=key,
+                    severity="warning",
+                    expected_value="Yes" if target_bool else "No",
+                    observed_value=str(obs_raw),
+                    rule_code="UNIT_OR_CURRENCY_UNVERIFIED",
+                    explanation=f"Ambiguous boolean value `{obs_raw}` for `{label}`.",
+                    evidence=evidence,
+                ),
+                False,
+                True,
+            )
+        if target_bool is not None and target_bool != obs_bool:
             return (
                 ComplianceDeviation(
                     axis="technical",
@@ -422,6 +600,7 @@ def _evaluate_technical_item(
                     evidence=evidence,
                 ),
                 False,
+                False,
             )
 
     else:  # "exact"
@@ -431,8 +610,8 @@ def _evaluate_technical_item(
                     axis="technical",
                     field_name=key,
                     severity="critical",
-                    expected_value=f"{target_raw}{unit}",
-                    observed_value=f"{obs_raw}{unit}",
+                    expected_value=f"{target_raw}{unit_suffix}",
+                    observed_value=f"{obs_raw}{unit_suffix}",
                     rule_code="SPEC_EXACT_MISMATCH",
                     explanation=(
                         f"Quoted {label} (`{obs_raw}`) does not match buyer "
@@ -441,9 +620,10 @@ def _evaluate_technical_item(
                     evidence=evidence,
                 ),
                 False,
+                False,
             )
 
-    return None, False
+    return None, False, False
 
 
 def evaluate_supplier_compliance(
@@ -454,14 +634,11 @@ def evaluate_supplier_compliance(
     spec_version: int,
     spec_data: dict[str, Any],
     artifacts: list[dict[str, Any]],
+    fx_rates: dict[str, float] | None = None,
 ) -> SupplierComplianceReport:
     """
-    Evaluate one supplier deterministically across:
-    - Security guardrails (`sarvam-prism`)
-    - Cross-document contradictions
-    - Universal commercial checks (MOQ, Price, Lead Time, Incoterm, Exclusions)
-    - Dynamic `technical_specs[]` rules
-    - Explicit missing-evidence audit
+    Evaluate one supplier deterministically with strict 3-state status semantics:
+    `compliant` | `insufficient_data` | `non_compliant`.
     """
     deviations: list[ComplianceDeviation] = []
     technical_specs: list[dict[str, Any]] = list(
@@ -480,6 +657,9 @@ def evaluate_supplier_compliance(
         a
         for a in artifacts
         if a.get("guardrail_status") not in {"flagged_injection", "flagged_risk"}
+    ]
+    active_safe_artifacts = [
+        a for a in safe_artifacts if not a.get("superseded_by_id")
     ]
 
     for flagged in flagged_artifacts:
@@ -511,23 +691,36 @@ def evaluate_supplier_compliance(
         )
 
     merged_comm, merged_tech, evidence_map = _merge_latest_fields(
-        safe_artifacts, technical_keys
+        active_safe_artifacts, technical_keys
     )
 
-    # 1. Cross-source contradictions across safe artifacts
+    quoted_versions = sorted(
+        {int(a.get("spec_version") or 1) for a in active_safe_artifacts}
+    )
+    is_stale_spec = bool(active_safe_artifacts) and all(
+        v < spec_version for v in quoted_versions
+    )
+
+    # 1. Cross-source contradictions across active (non-superseded) safe artifacts
     contradictions = detect_cross_artifact_contradictions(
-        safe_artifacts, technical_specs
+        active_safe_artifacts, technical_specs
     )
     deviations.extend(contradictions)
 
-    if not safe_artifacts:
+    if not active_safe_artifacts:
         all_expected = list(UNIVERSAL_COMMERCIAL_FIELDS) + technical_keys
+        critical_count = sum(1 for d in deviations if d.severity == "critical")
+        status_str = (
+            "non_compliant"
+            if (critical_count > 0 or flagged_artifacts)
+            else "insufficient_data"
+        )
         return SupplierComplianceReport(
             supplier_id=supplier_id,
             supplier_name=supplier_name,
             supplier_type=supplier_type,
             spec_version=spec_version,
-            technical_status="incomplete",
+            technical_status=status_str,
             commercial_summary={
                 **{f: MISSING_VALUE for f in UNIVERSAL_COMMERCIAL_FIELDS},
                 "exclusions": [],
@@ -543,24 +736,56 @@ def evaluate_supplier_compliance(
             },
             contradictions_count=0,
             guardrail_flags_count=len(flagged_artifacts),
+            quoted_spec_versions=quoted_versions,
+            is_stale_spec=False,
+            critical_count=critical_count,
             deviations=deviations,
         )
 
     # 2. Dynamic technical_specs[] checks
     missing_field_names: list[str] = []
+    unverified_count = 0
     for item in technical_specs:
         key = str(item.get("key", ""))
         if not key:
             continue
-        dev, is_missing = _evaluate_technical_item(
+        dev, is_missing, is_unverified = _evaluate_technical_item(
             item, merged_tech.get(key, MISSING_VALUE), evidence_map.get(key, [])
         )
         if is_missing:
             missing_field_names.append(key)
+        if is_unverified:
+            unverified_count += 1
         if dev is not None:
             deviations.append(dev)
 
-    # 3. Universal commercial checks (MOQ, Price, Lead Time, Incoterm, Exclusions)
+    # 3. Deterministic Currency & Universal Commercial Checks
+    raw_price = merged_comm.get("unit_price_usd")
+    raw_currency = merged_comm.get("currency")
+    usd_price, fx_note, currency_err = _resolve_price_to_usd(
+        raw_price, raw_currency, fx_rates=fx_rates
+    )
+    if currency_err is not None:
+        unverified_count += 1
+        deviations.append(
+            ComplianceDeviation(
+                axis="commercial",
+                field_name="unit_price_usd",
+                severity="warning",
+                expected_value="USD (or supported currency INR/EUR/GBP)",
+                observed_value=f"{raw_price} ({raw_currency})",
+                rule_code="UNIT_OR_CURRENCY_UNVERIFIED",
+                explanation=currency_err,
+                evidence=evidence_map.get("unit_price_usd", []),
+            )
+        )
+    elif usd_price is not None:
+        merged_comm["unit_price_usd"] = usd_price
+        if fx_note:
+            merged_comm["fx_note"] = fx_note
+            merged_comm["original_price"] = raw_price
+            merged_comm["original_currency"] = _normalize_currency(raw_currency)
+
     if merged_comm["exclusions"]:
         deviations.append(
             ComplianceDeviation(
@@ -599,19 +824,19 @@ def evaluate_supplier_compliance(
         )
 
     target_price = _to_float(spec_data.get("target_unit_price_usd"))
-    obs_price = _to_float(merged_comm.get("unit_price_usd"))
-    if target_price is not None and obs_price is not None and obs_price > target_price:
+    if target_price is not None and usd_price is not None and usd_price > target_price:
         deviations.append(
             ComplianceDeviation(
                 axis="commercial",
                 field_name="unit_price_usd",
                 severity="warning",
                 expected_value=f"<= ${target_price:.2f}/unit",
-                observed_value=f"${obs_price:.2f}/unit",
+                observed_value=f"${usd_price:.2f}/unit" + (f" [{fx_note}]" if fx_note else ""),
                 rule_code="UNIT_PRICE_OVER_TARGET",
                 explanation=(
-                    f"Quoted unit price ${obs_price:.2f} exceeds target "
-                    f"${target_price:.2f} by ${obs_price - target_price:.2f}/unit."
+                    f"Quoted unit price ${usd_price:.2f} exceeds target "
+                    f"${target_price:.2f} by ${usd_price - target_price:.2f}/unit."
+                    + (f" ({fx_note})" if fx_note else "")
                 ),
                 evidence=evidence_map.get("unit_price_usd", []),
             )
@@ -700,29 +925,34 @@ def evaluate_supplier_compliance(
                 )
             )
 
-    tech_issues = [d for d in deviations if d.axis == "technical"]
     comm_issues = [d for d in deviations if d.axis == "commercial"]
     populated_tech_keys = [
         str(s.get("key"))
         for s in technical_specs
         if s.get("key") and not _is_missing(s.get("value"))
     ]
-    missing_tech_in_quote = [k for k in populated_tech_keys if k in missing_field_names]
-
-    if any(d.severity == "critical" for d in tech_issues):
-        technical_status = "non_compliant"
-    elif missing_tech_in_quote:
-        technical_status = "incomplete"
-    else:
-        technical_status = "compliant"
-
     total_expected = len(UNIVERSAL_COMMERCIAL_FIELDS) + len(populated_tech_keys)
+    fields_verified_count = max(0, total_expected - len(missing_field_names))
+    critical_count = sum(1 for d in deviations if d.severity == "critical")
+
+    # Strict 3-state overall status enforcement:
+    if critical_count > 0 or len(contradictions) > 0 or len(flagged_artifacts) > 0:
+        overall_status = "non_compliant"
+    elif (
+        fields_verified_count == 0
+        or len(missing_field_names) > 0
+        or unverified_count > 0
+    ):
+        overall_status = "insufficient_data"
+    else:
+        overall_status = "compliant"
+
     return SupplierComplianceReport(
         supplier_id=supplier_id,
         supplier_name=supplier_name,
         supplier_type=supplier_type,
         spec_version=spec_version,
-        technical_status=technical_status,
+        technical_status=overall_status,
         commercial_summary={
             **merged_comm,
             "commercial_issues": len(comm_issues),
@@ -730,12 +960,15 @@ def evaluate_supplier_compliance(
         technical_values=merged_tech,
         evidence_summary={
             "artifact_count": len(artifacts),
-            "safe_artifact_count": len(safe_artifacts),
-            "fields_verified_count": max(0, total_expected - len(missing_field_names)),
+            "safe_artifact_count": len(active_safe_artifacts),
+            "fields_verified_count": fields_verified_count,
             "fields_missing_count": len(missing_field_names),
             "missing_field_names": missing_field_names,
         },
         contradictions_count=len(contradictions),
         guardrail_flags_count=len(flagged_artifacts),
+        quoted_spec_versions=quoted_versions,
+        is_stale_spec=is_stale_spec,
+        critical_count=critical_count,
         deviations=deviations,
     )

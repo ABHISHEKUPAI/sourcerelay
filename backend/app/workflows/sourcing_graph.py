@@ -1,22 +1,23 @@
 """
 Stateful 4-node LangGraph sourcing workflow (`intake` -> `ingest` -> `compare` -> `clarify`)
-with a mandatory Human-in-the-Loop (HITL) `interrupt` before any Hindi translation
-or TTS voice synthesis is produced for a supplier.
+with durable PostgreSQL-backed HITL clarification persistence.
 
-Why LangGraph `MemorySaver` + `interrupt`:
-- Keeps the workflow explicit and inspectable as 4 single-purpose nodes.
-- Guarantees no outbound supplier message is ever translated or spoken without
-  explicit buyer approval (`Command(resume={"approved": True, ...})`).
+Why both LangGraph `interrupt` AND `ClarificationDraft` in PostgreSQL:
+- `interrupt()` enforces the Human-in-the-Loop pause inside the graph state machine.
+- Persisting `ClarificationDraft` in PostgreSQL guarantees pending buyer drafts
+  survive server restarts (`MemorySaver` loss) and page reloads.
 """
 
+import base64
 from typing import Any, TypedDict
 from uuid import UUID
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
+from sqlalchemy import select
 
-from app.db.models import AuditEvent, Project, Supplier
+from app.db.models import AuditEvent, ClarificationDraft, Project, Supplier
 from app.db.session import SessionLocal
 from app.sarvam import (
     explain_deviations_and_draft_clarification,
@@ -35,16 +36,13 @@ from app.services.project_service import (
 class SourcingGraphState(TypedDict, total=False):
     project_id: str
     supplier_id: str
-    # Optional inputs when invoking intake or ingest inside the graph
     intake_payload: dict[str, Any] | None
     ingest_payload: dict[str, Any] | None
-    # Outputs populated across nodes
     spec_version: int
     ingested_artifact_id: str | None
     comparison_reports: list[dict[str, Any]]
     explanation_summary: str
     draft_english: str
-    # Populated after HITL resume
     approved: bool
     final_english: str
     hindi_text: str | None
@@ -54,8 +52,98 @@ class SourcingGraphState(TypedDict, total=False):
     status: str
 
 
+def _execute_clarification_decision(
+    *,
+    project_id: str,
+    supplier_id: str,
+    approved: bool,
+    final_english: str,
+    speaker: str,
+) -> dict[str, Any]:
+    """
+    Shared deterministic execution for buyer approval/rejection (used by both
+    LangGraph `clarify_node` resume and PostgreSQL restart-recovery fallback).
+    """
+    project_uuid = UUID(project_id)
+    supplier_uuid = UUID(supplier_id)
+
+    if not approved or not final_english:
+        with SessionLocal() as db:
+            db.add(
+                AuditEvent(
+                    project_id=project_uuid,
+                    supplier_id=supplier_uuid,
+                    event_type="clarification_rejected",
+                    actor="buyer",
+                    summary="Buyer declined or cancelled sending the clarification draft.",
+                    payload={"final_english": final_english},
+                )
+            )
+            db.commit()
+        return {
+            "approved": False,
+            "final_english": final_english,
+            "hindi_text": None,
+            "audio_base64": None,
+            "audio_mime_type": None,
+            "audio_storage_path": None,
+            "status": "rejected",
+        }
+
+    translation = translate_text(
+        final_english,
+        source_language_code="en-IN",
+        target_language_code="hi-IN",
+        mode="modern-colloquial",
+    )
+    tts = synthesize_speech(
+        translation.translated_text,
+        language_code="hi-IN",
+        speaker=speaker,
+        output_audio_codec="wav",
+    )
+
+    audio_bytes = base64.b64decode(tts.audio_base64)
+    stored_path = save_project_file(
+        project_uuid,
+        f"clarification_{supplier_uuid.hex[:8]}.wav",
+        audio_bytes,
+    )
+
+    with SessionLocal() as db:
+        db.add(
+            AuditEvent(
+                project_id=project_uuid,
+                supplier_id=supplier_uuid,
+                event_type="clarification_approved_and_synthesized",
+                actor="buyer",
+                summary=(
+                    "Buyer approved clarification; translated to Hindi and "
+                    "synthesized spoken voice reply."
+                ),
+                payload={
+                    "english_text": final_english,
+                    "hindi_text": translation.translated_text,
+                    "speaker": speaker,
+                    "audio_storage_path": stored_path,
+                    "audio_size_bytes": tts.size_bytes,
+                },
+            )
+        )
+        db.commit()
+
+    return {
+        "approved": True,
+        "final_english": final_english,
+        "hindi_text": translation.translated_text,
+        "audio_base64": tts.audio_base64,
+        "audio_mime_type": tts.mime_type,
+        "audio_storage_path": stored_path,
+        "status": "approved_and_synthesized",
+    }
+
+
 def intake_node(state: SourcingGraphState) -> SourcingGraphState:
-    """Node 1: Parse buyer requirements into a versioned ProductSpec if provided."""
     project_uuid = UUID(state["project_id"])
     payload = state.get("intake_payload")
 
@@ -79,7 +167,6 @@ def intake_node(state: SourcingGraphState) -> SourcingGraphState:
 
 
 def ingest_node(state: SourcingGraphState) -> SourcingGraphState:
-    """Node 2: Ingest supplier artifact through Prism guardrail + Vision/Saaras/105B."""
     payload = state.get("ingest_payload")
     if not payload:
         return {"ingested_artifact_id": None}
@@ -101,13 +188,13 @@ def ingest_node(state: SourcingGraphState) -> SourcingGraphState:
             text_body=payload.get("text_body"),
             mime_type=payload.get("mime_type"),
             source_language=payload.get("source_language", "unknown"),
+            is_revision=bool(payload.get("is_revision", False)),
         )
         db.commit()
         return {"ingested_artifact_id": str(artifact.id)}
 
 
 def compare_node(state: SourcingGraphState) -> SourcingGraphState:
-    """Node 3: Run deterministic compliance + contradiction checks & draft clarification."""
     project_uuid = UUID(state["project_id"])
     supplier_id = state["supplier_id"]
 
@@ -131,6 +218,9 @@ def compare_node(state: SourcingGraphState) -> SourcingGraphState:
                 "evidence_summary": r.evidence_summary,
                 "contradictions_count": r.contradictions_count,
                 "guardrail_flags_count": r.guardrail_flags_count,
+                "quoted_spec_versions": r.quoted_spec_versions,
+                "is_stale_spec": r.is_stale_spec,
+                "critical_count": r.critical_count,
                 "deviations": [
                     {
                         "axis": d.axis,
@@ -171,11 +261,6 @@ def compare_node(state: SourcingGraphState) -> SourcingGraphState:
 
 
 def clarify_node(state: SourcingGraphState) -> SourcingGraphState:
-    """
-    Node 4 (HITL Pause): Interrupt for explicit buyer review/approval, then
-    translate via `mayura:v1`, synthesize Hindi audio via `bulbul:v4-flash`,
-    and write an immutable `AuditEvent`.
-    """
     human_decision = interrupt(
         {
             "project_id": state["project_id"],
@@ -191,86 +276,13 @@ def clarify_node(state: SourcingGraphState) -> SourcingGraphState:
     ).strip()
     speaker = str(human_decision.get("speaker") or "shubh_hi_customer")
 
-    project_uuid = UUID(state["project_id"])
-    supplier_uuid = UUID(state["supplier_id"])
-
-    if not approved or not final_english:
-        with SessionLocal() as db:
-            db.add(
-                AuditEvent(
-                    project_id=project_uuid,
-                    supplier_id=supplier_uuid,
-                    event_type="clarification_rejected",
-                    actor="buyer",
-                    summary="Buyer declined or cancelled sending the clarification draft.",
-                    payload={"final_english": final_english},
-                )
-            )
-            db.commit()
-        return {
-            "approved": False,
-            "final_english": final_english,
-            "hindi_text": None,
-            "audio_base64": None,
-            "audio_mime_type": None,
-            "audio_storage_path": None,
-            "status": "rejected",
-        }
-
-    # Buyer approved -> translate English -> Hindi (`mayura:v1`) & synthesize (`bulbul:v4-flash`)
-    translation = translate_text(
-        final_english,
-        source_language_code="en-IN",
-        target_language_code="hi-IN",
-        mode="modern-colloquial",
-    )
-    tts = synthesize_speech(
-        translation.translated_text,
-        language_code="hi-IN",
+    return _execute_clarification_decision(
+        project_id=state["project_id"],
+        supplier_id=state["supplier_id"],
+        approved=approved,
+        final_english=final_english,
         speaker=speaker,
-        output_audio_codec="wav",
     )
-
-    import base64
-
-    audio_bytes = base64.b64decode(tts.audio_base64)
-    stored_path = save_project_file(
-        project_uuid,
-        f"clarification_{supplier_uuid.hex[:8]}.wav",
-        audio_bytes,
-    )
-
-    with SessionLocal() as db:
-        db.add(
-            AuditEvent(
-                project_id=project_uuid,
-                supplier_id=supplier_uuid,
-                event_type="clarification_approved_and_synthesized",
-                actor="buyer",
-                summary=(
-                    "Buyer approved clarification; translated to Hindi (mayura:v1) "
-                    "and synthesized voice reply (bulbul:v4-flash)."
-                ),
-                payload={
-                    "english_text": final_english,
-                    "hindi_text": translation.translated_text,
-                    "speaker": speaker,
-                    "audio_storage_path": stored_path,
-                    "audio_size_bytes": tts.size_bytes,
-                },
-            )
-        )
-        db.commit()
-
-    return {
-        "approved": True,
-        "final_english": final_english,
-        "hindi_text": translation.translated_text,
-        "audio_base64": tts.audio_base64,
-        "audio_mime_type": tts.mime_type,
-        "audio_storage_path": stored_path,
-        "status": "approved_and_synthesized",
-    }
 
 
 def build_sourcing_graph():
@@ -289,7 +301,6 @@ def build_sourcing_graph():
     return builder.compile(checkpointer=MemorySaver())
 
 
-# Module-level compiled graph with in-memory checkpointing for HITL interrupts.
 sourcing_graph = build_sourcing_graph()
 
 
@@ -299,7 +310,7 @@ def start_clarification_hitl(
     project_id: str,
     supplier_id: str,
 ) -> dict[str, Any]:
-    """Run `intake -> ingest -> compare -> clarify(interrupt)` up to the HITL pause."""
+    """Run `intake -> ingest -> compare -> clarify(interrupt)` and persist draft in DB."""
     config = {"configurable": {"thread_id": thread_id}}
     result = sourcing_graph.invoke(
         {
@@ -312,15 +323,33 @@ def start_clarification_hitl(
     )
     interrupts = result.get("__interrupt__", [])
     interrupt_value = interrupts[0].value if interrupts else {}
+    explanation_summary = interrupt_value.get(
+        "explanation_summary", result.get("explanation_summary", "")
+    )
+    draft_english = interrupt_value.get(
+        "draft_english", result.get("draft_english", "")
+    )
+
+    with SessionLocal() as db:
+        db.add(
+            ClarificationDraft(
+                thread_id=thread_id,
+                project_id=UUID(project_id),
+                supplier_id=UUID(supplier_id),
+                spec_version=int(result.get("spec_version") or 1),
+                explanation_summary=explanation_summary,
+                draft_english=draft_english,
+                status="awaiting_buyer_approval",
+            )
+        )
+        db.commit()
+
     return {
         "thread_id": thread_id,
+        "supplier_id": supplier_id,
         "status": "awaiting_buyer_approval",
-        "explanation_summary": interrupt_value.get(
-            "explanation_summary", result.get("explanation_summary", "")
-        ),
-        "draft_english": interrupt_value.get(
-            "draft_english", result.get("draft_english", "")
-        ),
+        "explanation_summary": explanation_summary,
+        "draft_english": draft_english,
         "comparison_reports": result.get("comparison_reports", []),
     }
 
@@ -328,22 +357,71 @@ def start_clarification_hitl(
 def resume_clarification_hitl(
     *,
     thread_id: str,
+    project_id: str | None = None,
     approved: bool,
     edited_english: str | None = None,
     speaker: str = "shubh_hi_customer",
 ) -> dict[str, Any]:
-    """Resume the paused LangGraph thread with the buyer's explicit decision."""
+    """
+    Resume a paused HITL clarification via LangGraph MemorySaver OR recover
+    durably from PostgreSQL `clarification_drafts` if the server restarted.
+    """
     config = {"configurable": {"thread_id": thread_id}}
-    result = sourcing_graph.invoke(
-        Command(
-            resume={
-                "approved": approved,
-                "edited_english": edited_english,
-                "speaker": speaker,
-            }
-        ),
-        config=config,
-    )
+    state_snapshot = sourcing_graph.get_state(config)
+    has_live_interrupt = bool(getattr(state_snapshot, "next", None))
+
+    if has_live_interrupt:
+        result = sourcing_graph.invoke(
+            Command(
+                resume={
+                    "approved": approved,
+                    "edited_english": edited_english,
+                    "speaker": speaker,
+                }
+            ),
+            config=config,
+        )
+    else:
+        # Server restarted or thread no longer in MemorySaver -> recover from Postgres
+        with SessionLocal() as db:
+            draft = db.scalar(
+                select(ClarificationDraft).where(
+                    ClarificationDraft.thread_id == thread_id
+                )
+            )
+            if draft is None:
+                raise ValueError(
+                    f"Clarification draft `{thread_id}` not found."
+                )
+            if project_id and str(draft.project_id) != project_id:
+                raise ValueError("Clarification draft does not belong to this project.")
+            if draft.status != "awaiting_buyer_approval":
+                raise ValueError(
+                    f"Clarification draft `{thread_id}` was already {draft.status}."
+                )
+
+            final_text = str(edited_english or draft.draft_english or "").strip()
+            result = _execute_clarification_decision(
+                project_id=str(draft.project_id),
+                supplier_id=str(draft.supplier_id),
+                approved=approved,
+                final_english=final_text,
+                speaker=speaker,
+            )
+
+    # Sync final outcome to durable PostgreSQL ClarificationDraft row
+    with SessionLocal() as db:
+        draft = db.scalar(
+            select(ClarificationDraft).where(ClarificationDraft.thread_id == thread_id)
+        )
+        if draft is not None:
+            draft.status = result.get("status", "completed")
+            draft.final_english = result.get("final_english")
+            draft.hindi_text = result.get("hindi_text")
+            draft.speaker = speaker
+            draft.audio_storage_path = result.get("audio_storage_path")
+            db.commit()
+
     return {
         "thread_id": thread_id,
         "status": result.get("status", "completed"),

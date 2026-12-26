@@ -3,10 +3,12 @@ Domain orchestration helpers bridging SQLAlchemy persistence, Sarvam AI
 services, and the deterministic compliance engine.
 """
 
+import io
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from PIL import Image
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -29,6 +31,48 @@ from app.services.rag import index_artifact_chunks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STORAGE_ROOT = REPO_ROOT / "backend" / "storage" / "projects"
+
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
+ALLOWED_UPLOAD_EXTENSIONS: set[str] = {
+    ".pdf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".wav",
+    ".mp3",
+    ".m4a",
+    ".ogg",
+    ".webm",
+    ".txt",
+}
+
+
+def validate_uploaded_file(filename: str, file_bytes: bytes) -> None:
+    """
+    Validate uploaded file size, extension, and magic-header integrity before
+    persisting or calling Sarvam AI APIs. Raises ValueError -> HTTP 400.
+    """
+    if not file_bytes:
+        raise ValueError("Uploaded file is empty.")
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise ValueError("Uploaded file exceeds the 15 MB size limit.")
+
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported file type '{ext}'. Allowed: .pdf, .png, .jpg, .wav, .mp3, .m4a, .ogg."
+        )
+
+    if ext == ".pdf" and b"%PDF" not in file_bytes[:1024]:
+        raise ValueError("Corrupt or invalid PDF file (missing %PDF header).")
+
+    if ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        try:
+            with Image.open(io.BytesIO(file_bytes)) as img:
+                img.verify()
+        except Exception as exc:
+            raise ValueError(f"Corrupt or unreadable image file: {exc}") from exc
 
 
 def save_project_file(project_id: UUID, filename: str, file_bytes: bytes) -> str:
@@ -224,6 +268,34 @@ def process_buyer_intake(
     )
 
 
+def _flatten_extracted_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    flat: dict[str, Any] = {}
+    for k, v in (fields or {}).items():
+        if k == "technical_values" and isinstance(v, dict):
+            for tk, tv in v.items():
+                flat[tk] = tv
+        elif k != "exclusions":
+            flat[k] = v
+    return flat
+
+
+def _compute_revision_diff(
+    previous_artifacts: list[Artifact],
+    new_fields: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    prev_flat: dict[str, Any] = {}
+    for prev in sorted(previous_artifacts, key=lambda a: a.created_at):
+        prev_flat.update(_flatten_extracted_fields(prev.extracted_fields or {}))
+
+    curr_flat = _flatten_extracted_fields(new_fields)
+    diff: dict[str, dict[str, Any]] = {}
+    for k, new_val in curr_flat.items():
+        old_val = prev_flat.get(k, MISSING_VALUE)
+        if old_val != MISSING_VALUE and new_val != MISSING_VALUE and old_val != new_val:
+            diff[k] = {"from": old_val, "to": new_val}
+    return diff
+
+
 def ingest_supplier_artifact(
     db: Session,
     project: Project,
@@ -235,6 +307,7 @@ def ingest_supplier_artifact(
     text_body: str | None = None,
     mime_type: str | None = None,
     source_language: str = "unknown",
+    is_revision: bool = False,
 ) -> Artifact:
     """
     Ingest a supplier PDF/image/voice/text artifact through Sarvam AI:
@@ -332,6 +405,13 @@ def ingest_supplier_artifact(
             evidence_refs = {k: v.model_dump() for k, v in terms.evidence_refs.items()}
 
     guardrail_status = "safe" if guardrail.is_safe else "flagged_injection"
+    guardrail_details = guardrail.model_dump()
+
+    try:
+        current_spec_version = get_active_spec(db, project).version
+    except ValueError:
+        current_spec_version = project.active_spec_version
+
     artifact = Artifact(
         project_id=project.id,
         supplier_id=supplier.id,
@@ -345,10 +425,51 @@ def ingest_supplier_artifact(
         extracted_fields=extracted_fields if guardrail.is_safe else {},
         evidence_refs=evidence_refs if guardrail.is_safe else {},
         guardrail_status=guardrail_status,
-        guardrail_details=guardrail.model_dump(),
+        guardrail_details=guardrail_details,
+        spec_version=current_spec_version,
+        is_revision=is_revision,
+        superseded_by_id=None,
     )
     db.add(artifact)
     db.flush()
+
+    if is_revision and guardrail.is_safe:
+        prior_active = list(
+            db.scalars(
+                select(Artifact).where(
+                    Artifact.project_id == project.id,
+                    Artifact.supplier_id == supplier.id,
+                    Artifact.id != artifact.id,
+                    Artifact.guardrail_status == "safe",
+                    Artifact.superseded_by_id.is_(None),
+                )
+            ).all()
+        )
+        if prior_active:
+            revision_diff = _compute_revision_diff(prior_active, extracted_fields)
+            for old_art in prior_active:
+                old_art.superseded_by_id = artifact.id
+            artifact.guardrail_details = {
+                **guardrail_details,
+                "revision_diff": revision_diff,
+                "superseded_count": len(prior_active),
+            }
+            db.add(
+                AuditEvent(
+                    project_id=project.id,
+                    supplier_id=supplier.id,
+                    event_type="quote_revision_uploaded",
+                    actor="buyer",
+                    summary=(
+                        f"Revised quote `{filename}` superseded {len(prior_active)} earlier "
+                        f"upload(s) from {supplier.name}."
+                    ),
+                    payload={
+                        "artifact_id": str(artifact.id),
+                        "revision_diff": revision_diff,
+                    },
+                )
+            )
 
     if guardrail.is_safe:
         index_artifact_chunks(db, artifact, supplier_name=supplier.name)
@@ -415,6 +536,9 @@ def recompute_project_compliance(
                 "evidence_refs": art.evidence_refs,
                 "guardrail_status": art.guardrail_status,
                 "guardrail_details": art.guardrail_details,
+                "spec_version": art.spec_version,
+                "is_revision": art.is_revision,
+                "superseded_by_id": str(art.superseded_by_id) if art.superseded_by_id else None,
                 "created_at": art.created_at.isoformat(),
             }
         )

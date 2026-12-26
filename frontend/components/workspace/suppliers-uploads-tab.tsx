@@ -79,6 +79,7 @@ export function SuppliersUploadsTab({
   const [file, setFile] = useState<File | null>(null);
   const [textMode, setTextMode] = useState<boolean>(false);
   const [textBody, setTextBody] = useState<string>("");
+  const [isRevision, setIsRevision] = useState<boolean>(false);
   const [uploading, setUploading] = useState(false);
   const [loadingSample, setLoadingSample] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -166,10 +167,12 @@ export function SuppliersUploadsTab({
         sourceLanguage: detectedType === "voice_note" ? "hi-IN" : "unknown",
         textBody: textMode ? textBody : undefined,
         filename: textMode ? "supplier_message.txt" : undefined,
+        isRevision,
         file: textMode ? null : file,
       });
       setFile(null);
       setTextBody("");
+      setIsRevision(false);
       setSuccessMsg(
         artifact.guardrail_status === "flagged_injection"
           ? `Blocked "${artifact.filename}" — hidden prompt instructions detected.`
@@ -557,13 +560,25 @@ export function SuppliersUploadsTab({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setTextMode((prev) => !prev)}
-              className="text-xs font-medium text-zinc-500 underline-offset-4 hover:text-zinc-900 hover:underline"
-            >
-              {textMode ? "Upload a file instead" : "Or paste a text message"}
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setTextMode((prev) => !prev)}
+                className="text-xs font-medium text-zinc-500 underline-offset-4 hover:text-zinc-900 hover:underline"
+              >
+                {textMode ? "Upload a file instead" : "Or paste a text message"}
+              </button>
+
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-600">
+                <input
+                  type="checkbox"
+                  className="size-3.5 rounded border-zinc-300 accent-zinc-900"
+                  checked={isRevision}
+                  onChange={(e) => setIsRevision(e.target.checked)}
+                />
+                <span>Revised quote (supersedes earlier)</span>
+              </label>
+            </div>
 
             {successMsg && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
@@ -667,7 +682,15 @@ export function SuppliersUploadsTab({
                           {supplier?.name ?? "Supplier"}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {art.superseded_by_id && (
+                          <Badge
+                            variant="outline"
+                            className="border-zinc-200 bg-zinc-100 text-zinc-500"
+                          >
+                            Superseded
+                          </Badge>
+                        )}
                         <Badge
                           variant="outline"
                           className={
@@ -703,6 +726,33 @@ export function SuppliersUploadsTab({
                           {art.translated_text.length > 220 ? "…" : ""}
                         </p>
                       )}
+
+                    {Boolean(
+                      art.guardrail_details?.revision_diff &&
+                        typeof art.guardrail_details.revision_diff === "object" &&
+                        Object.keys(
+                          art.guardrail_details.revision_diff as Record<string, unknown>
+                        ).length > 0
+                    ) && (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] text-zinc-700">
+                        <span className="font-medium">Revision changes:</span>
+                        {Object.entries(
+                          art.guardrail_details.revision_diff as Record<
+                            string,
+                            { from: unknown; to: unknown }
+                          >
+                        ).map(([k, diff]) => (
+                          <Badge
+                            key={k}
+                            variant="outline"
+                            className="border-zinc-200 bg-white text-[11px] font-normal"
+                          >
+                            {humanizeField(k)}: {String(diff.from)} →{" "}
+                            {String(diff.to)}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
 
                     {!isFlagged && (
                       <div className="flex flex-wrap gap-1.5">

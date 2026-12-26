@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Languages,
   Send,
@@ -29,6 +30,7 @@ import {
   SupplierComparisonReport,
   approveClarification,
   draftClarification,
+  getPendingClarifications,
 } from "@/lib/api";
 
 interface DecisionClarificationTabProps {
@@ -36,6 +38,7 @@ interface DecisionClarificationTabProps {
   suppliers: Supplier[];
   reports: SupplierComparisonReport[];
   onUpdated: () => Promise<void>;
+  onNavigateTab: (tab: "spec" | "suppliers" | "matrix" | "decision") => void;
 }
 
 export function DecisionClarificationTab({
@@ -43,6 +46,7 @@ export function DecisionClarificationTab({
   suppliers,
   reports,
   onUpdated,
+  onNavigateTab,
 }: DecisionClarificationTabProps) {
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
     reports[0]?.supplier_id ?? suppliers[0]?.id ?? ""
@@ -57,16 +61,61 @@ export function DecisionClarificationTab({
   const [approving, setApproving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Recover any durable pending clarification draft stored in PostgreSQL
+  useEffect(() => {
+    let active = true;
+    getPendingClarifications(projectId)
+      .then((pending) => {
+        if (!active || pending.length === 0) return;
+        const latest = pending[0];
+        setSelectedSupplierId(latest.supplier_id);
+        setDraftState({
+          thread_id: latest.thread_id,
+          status: latest.status,
+          explanation_summary: latest.explanation_summary,
+          draft_english: latest.draft_english,
+          comparison_reports: [],
+        });
+        setEditedEnglish(latest.draft_english);
+      })
+      .catch(() => {
+        // Non-blocking: ignore if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
+
   const activeSupplierId =
     selectedSupplierId || reports[0]?.supplier_id || suppliers[0]?.id || "";
 
-  const handleDraft = async () => {
-    if (!activeSupplierId) return;
+  const rankedReports = [...reports].sort((a, b) => {
+    const critA =
+      a.critical_count ??
+      a.deviations.filter((d) => d.severity === "critical").length;
+    const critB =
+      b.critical_count ??
+      b.deviations.filter((d) => d.severity === "critical").length;
+    if (critA !== critB) return critA - critB;
+    return (
+      a.evidence_summary.fields_missing_count -
+      b.evidence_summary.fields_missing_count
+    );
+  });
+
+  const hasCompliantSupplier = reports.some(
+    (r) => r.technical_status === "compliant"
+  );
+  const closestSupplier = rankedReports[0] ?? null;
+
+  const handleDraftForSupplier = async (supplierId: string) => {
+    if (!supplierId) return;
+    setSelectedSupplierId(supplierId);
     setDrafting(true);
     setErrorMsg(null);
     setApprovalResult(null);
     try {
-      const res = await draftClarification(projectId, activeSupplierId);
+      const res = await draftClarification(projectId, supplierId);
       setDraftState(res);
       setEditedEnglish(res.draft_english);
     } catch (err) {
@@ -103,18 +152,68 @@ export function DecisionClarificationTab({
 
   return (
     <div className="space-y-6">
-      {/* 1. Supplier Decision Summary */}
+      {/* Explicit "No Supplier Meets All Requirements Yet" State */}
+      {reports.length > 0 && !hasCompliantSupplier && (
+        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-amber-950">
+                No Supplier Meets All Requirements Yet
+              </p>
+              <p className="text-xs text-amber-900/80">
+                None of the uploaded quotes satisfy all technical and commercial
+                terms with complete evidence.
+                {closestSupplier
+                  ? ` Closest option: ${closestSupplier.supplier_name} (${closestSupplier.critical_count ?? closestSupplier.deviations.filter((d) => d.severity === "critical").length} critical blocker(s), ${closestSupplier.evidence_summary.fields_missing_count} missing).`
+                  : ""}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 pl-7">
+            {closestSupplier && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  void handleDraftForSupplier(closestSupplier.supplier_id)
+                }
+                disabled={drafting}
+              >
+                Clarify with Closest Supplier
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-amber-300 bg-white text-amber-950 hover:bg-amber-100/50"
+              onClick={() => onNavigateTab("spec")}
+            >
+              Revise Spec
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-amber-300 bg-white text-amber-950 hover:bg-amber-100/50"
+              onClick={() => onNavigateTab("suppliers")}
+            >
+              Upload Another Quote
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 1. Supplier Decision Summary (ranked by fewest critical blockers) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-zinc-900">
             Supplier Decision Summary
           </h2>
           <span className="text-xs text-zinc-500">
-            Select a supplier to prepare a clarification message
+            Ranked by fewest critical blockers
           </span>
         </div>
 
-        {reports.length === 0 ? (
+        {rankedReports.length === 0 ? (
           <Card className="border-zinc-200 bg-white shadow-2xs">
             <CardContent className="p-6 text-center text-xs text-zinc-500">
               Upload supplier quotes first to review side-by-side decision
@@ -123,7 +222,7 @@ export function DecisionClarificationTab({
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-3">
-            {reports.map((rep) => {
+            {rankedReports.map((rep) => {
               const isSelected = activeSupplierId === rep.supplier_id;
               const openRisks = rep.deviations.length;
               return (
@@ -151,14 +250,14 @@ export function DecisionClarificationTab({
                         {rep.technical_status === "non_compliant" && (
                           <XCircle className="mr-1 size-3" />
                         )}
-                        {rep.technical_status === "incomplete" && (
+                        {rep.technical_status === "insufficient_data" && (
                           <TriangleAlert className="mr-1 size-3" />
                         )}
                         {rep.technical_status === "compliant"
                           ? "Compliant"
                           : rep.technical_status === "non_compliant"
-                            ? "Mismatch"
-                            : "Incomplete"}
+                            ? "Non-Compliant"
+                            : "Insufficient Data"}
                       </Badge>
                       <span className="font-mono text-sm font-semibold text-zinc-900">
                         {rep.commercial_summary.unit_price_usd === MISSING_VALUE
@@ -241,7 +340,7 @@ export function DecisionClarificationTab({
           </div>
 
           <Button
-            onClick={() => void handleDraft()}
+            onClick={() => void handleDraftForSupplier(activeSupplierId)}
             disabled={drafting || !activeSupplierId}
           >
             <Send className="size-3.5" />

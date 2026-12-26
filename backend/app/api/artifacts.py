@@ -20,6 +20,7 @@ from app.services.project_service import (
     get_active_spec,
     ingest_supplier_artifact,
     recompute_project_compliance,
+    validate_uploaded_file,
 )
 
 router = APIRouter(prefix="/api", tags=["suppliers-and-artifacts"])
@@ -133,15 +134,13 @@ async def upload_supplier_artifact(
     source_language: str = Form(default="unknown"),
     text_body: str | None = Form(default=None),
     filename: str | None = Form(default=None),
+    is_revision: bool = Form(default=False),
     file: UploadFile | None = File(default=None),
     db: Session = Depends(get_db),
 ) -> Artifact:
     """
-    Upload and ingest a supplier PDF, image, voice note, or text message:
-    - Transcribes (`saaras:v4`) / Parses (`sarvam-vision-v1`)
-    - Scans via `sarvam-prism` prompt-injection guardrail
-    - Translates (`mayura:v1`) & extracts structured fields with citations
-    - Re-runs deterministic compliance & cross-document contradiction checks
+    Upload and ingest a supplier PDF, image, voice note, or text message.
+    Validates file size/type/headers first, then runs Sarvam AI + compliance.
     """
     project = db.get(Project, project_id)
     if project is None:
@@ -159,6 +158,8 @@ async def upload_supplier_artifact(
     mime_type = file.content_type if file else "text/plain"
 
     try:
+        if file_bytes is not None:
+            validate_uploaded_file(resolved_filename, file_bytes)
         artifact = ingest_supplier_artifact(
             db,
             project,
@@ -169,6 +170,7 @@ async def upload_supplier_artifact(
             text_body=text_body,
             mime_type=mime_type,
             source_language=source_language,
+            is_revision=is_revision,
         )
         recompute_project_compliance(db, project)
         db.commit()
@@ -211,6 +213,9 @@ def _serialize_reports(reports) -> list[dict]:
             "evidence_summary": r.evidence_summary,
             "contradictions_count": r.contradictions_count,
             "guardrail_flags_count": r.guardrail_flags_count,
+            "quoted_spec_versions": r.quoted_spec_versions,
+            "is_stale_spec": r.is_stale_spec,
+            "critical_count": r.critical_count,
             "deviations": [
                 {
                     "axis": d.axis,

@@ -202,6 +202,9 @@ class ArtifactRead(BaseModel):
     evidence_refs: dict[str, Any]
     guardrail_status: str
     guardrail_details: dict[str, Any]
+    spec_version: int = 1
+    is_revision: bool = False
+    superseded_by_id: UUID | None = None
     created_at: datetime
 
 

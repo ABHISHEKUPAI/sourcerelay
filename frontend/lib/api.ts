@@ -120,6 +120,9 @@ export interface Artifact {
   evidence_refs: Record<string, EvidenceReference>;
   guardrail_status: string;
   guardrail_details: Record<string, unknown>;
+  spec_version?: number;
+  is_revision?: boolean;
+  superseded_by_id?: string | null;
   created_at: string;
 }
 
@@ -182,7 +185,7 @@ export interface SupplierComparisonReport {
   supplier_name: string;
   supplier_type: "direct_manufacturer" | "trading_company";
   spec_version: number;
-  technical_status: "compliant" | "non_compliant" | "incomplete";
+  technical_status: "compliant" | "insufficient_data" | "non_compliant";
   commercial_summary: {
     unit_price_usd: number | "missing";
     moq: number | "missing";
@@ -191,6 +194,9 @@ export interface SupplierComparisonReport {
     payment_terms: string;
     exclusions: string[];
     commercial_issues: number;
+    fx_note?: string;
+    original_price?: number | string;
+    original_currency?: string;
   };
   technical_values: Record<string, unknown>;
   evidence_summary: {
@@ -202,6 +208,9 @@ export interface SupplierComparisonReport {
   };
   contradictions_count: number;
   guardrail_flags_count: number;
+  quoted_spec_versions?: number[];
+  is_stale_spec?: boolean;
+  critical_count?: number;
   deviations: Deviation[];
 }
 
@@ -226,6 +235,16 @@ export interface ClarificationApproveResponse {
   hindi_text: string | null;
   audio_base64: string | null;
   audio_mime_type: string | null;
+}
+
+export interface PendingClarificationDraft {
+  thread_id: string;
+  supplier_id: string;
+  spec_version: number;
+  status: string;
+  explanation_summary: string;
+  draft_english: string;
+  created_at: string;
 }
 
 export interface RagChunk {
@@ -351,6 +370,7 @@ export function uploadSupplierArtifact(
     sourceLanguage?: string;
     textBody?: string;
     filename?: string;
+    isRevision?: boolean;
     file?: File | null;
   }
 ): Promise<Artifact> {
@@ -358,6 +378,7 @@ export function uploadSupplierArtifact(
   form.append("supplier_id", params.supplierId);
   form.append("artifact_type", params.artifactType);
   form.append("source_language", params.sourceLanguage ?? "unknown");
+  form.append("is_revision", params.isRevision ? "true" : "false");
   if (params.textBody && params.textBody.trim()) {
     form.append("text_body", params.textBody.trim());
   }
@@ -385,6 +406,14 @@ export function runProjectComparison(
   return requestJson<ComparisonResponse>(`/api/projects/${projectId}/compare`, {
     method: "POST",
   });
+}
+
+export function getPendingClarifications(
+  projectId: string
+): Promise<PendingClarificationDraft[]> {
+  return requestJson<PendingClarificationDraft[]>(
+    `/api/projects/${projectId}/clarify/pending`
+  );
 }
 
 export function draftClarification(

@@ -68,7 +68,10 @@ function getLatestSafeArtifact(
   artifacts: Artifact[]
 ): Artifact | null {
   const safe = artifacts.filter(
-    (a) => a.supplier_id === supplierId && a.guardrail_status === "safe"
+    (a) =>
+      a.supplier_id === supplierId &&
+      a.guardrail_status === "safe" &&
+      !a.superseded_by_id
   );
   return safe.length > 0 ? safe[safe.length - 1] : null;
 }
@@ -80,7 +83,10 @@ function getFieldArtifactAndRef(
 ): { artifact: Artifact | null; citation: EvidenceReference | null } {
   const safe = [...artifacts]
     .filter(
-      (a) => a.supplier_id === supplierId && a.guardrail_status === "safe"
+      (a) =>
+        a.supplier_id === supplierId &&
+        a.guardrail_status === "safe" &&
+        !a.superseded_by_id
     )
     .reverse();
 
@@ -124,7 +130,7 @@ function resolveCellState(
         artifact: fallbackArt,
       };
     }
-    if (rep.technical_status === "compliant" && rep.contradictions_count === 0) {
+    if (rep.technical_status === "compliant") {
       return {
         display: "Compliant",
         tone: "compliant",
@@ -132,19 +138,16 @@ function resolveCellState(
         artifact: fallbackArt,
       };
     }
-    if (
-      rep.technical_status === "non_compliant" ||
-      rep.contradictions_count > 0
-    ) {
+    if (rep.technical_status === "non_compliant") {
       return {
-        display: "Mismatch",
+        display: "Non-Compliant",
         tone: "mismatch",
         citation: null,
         artifact: fallbackArt,
       };
     }
     return {
-      display: "Incomplete",
+      display: "Insufficient Data",
       tone: "missing",
       citation: null,
       artifact: fallbackArt,
@@ -308,18 +311,30 @@ export function MismatchMatrixTab({
                     <th className="w-44 py-3 pr-4">Specification</th>
                     {reports.map((rep) => (
                       <th key={rep.supplier_id} className="min-w-44 px-3 py-3">
-                        <div className="flex flex-col gap-0.5">
+                        <div className="flex flex-col gap-1">
                           <span className="font-semibold text-zinc-900">
                             {rep.supplier_name}
                           </span>
-                          <span className="text-[11px] font-normal text-zinc-500">
-                            {rep.supplier_type === "direct_manufacturer"
-                              ? "Manufacturer"
-                              : "Trading Co."}
-                            {rep.guardrail_flags_count > 0
-                              ? ` · ${rep.guardrail_flags_count} blocked`
-                              : ""}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-normal text-zinc-500">
+                              {rep.supplier_type === "direct_manufacturer"
+                                ? "Manufacturer"
+                                : "Trading Co."}
+                              {rep.guardrail_flags_count > 0
+                                ? ` · ${rep.guardrail_flags_count} blocked`
+                                : ""}
+                            </span>
+                            {rep.is_stale_spec &&
+                              rep.quoted_spec_versions &&
+                              rep.quoted_spec_versions.length > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="h-4 border-amber-200 bg-amber-50 px-1.5 text-[10px] font-medium text-amber-800"
+                                >
+                                  Quoted on Spec v{rep.quoted_spec_versions[0]}
+                                </Badge>
+                              )}
+                          </div>
                         </div>
                       </th>
                     ))}
@@ -359,6 +374,12 @@ export function MismatchMatrixTab({
                               )}
                               <span>{cell.display}</span>
                             </button>
+                            {row.key === "unit_price_usd" &&
+                              rep.commercial_summary.fx_note && (
+                                <p className="mt-1 text-[10px] text-zinc-500">
+                                  {rep.commercial_summary.fx_note}
+                                </p>
+                              )}
                           </td>
                         );
                       })}

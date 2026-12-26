@@ -336,6 +336,7 @@ export function ProjectWorkspaceClient({
               suppliers={suppliers}
               reports={reports}
               onUpdated={reloadWorkspace}
+              onNavigateTab={(tab) => setActiveTab(tab)}
             />
           </TabsContent>
         </Tabs>

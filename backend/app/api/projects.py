@@ -24,6 +24,7 @@ from app.services.project_service import (
     create_spec_version,
     process_buyer_intake,
     recompute_project_compliance,
+    validate_uploaded_file,
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -137,6 +138,8 @@ async def submit_multimodal_intake(
     filename = file.filename if file else None
 
     try:
+        if file_bytes is not None:
+            validate_uploaded_file(filename or "upload.bin", file_bytes)
         spec = process_buyer_intake(
             db,
             project,

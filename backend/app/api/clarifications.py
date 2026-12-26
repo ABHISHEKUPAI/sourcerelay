@@ -1,15 +1,16 @@
 """
-HITL Clarification routes backed by the 4-node LangGraph workflow (`sourcing_graph.py`).
+Durable HITL Clarification routes backed by LangGraph + PostgreSQL `clarification_drafts`.
 """
 
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import SarvamConfigurationError
-from app.db.models import Project, Supplier
+from app.db.models import ClarificationDraft, Project, Supplier
 from app.db.session import get_db
 from app.sarvam.client import SarvamServiceError
 from app.workflows.sourcing_graph import (
@@ -39,6 +40,40 @@ def _map_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
+@router.get("/{project_id}/clarify/pending")
+def get_pending_clarifications(
+    project_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Return any awaiting-buyer-approval clarification drafts stored in PostgreSQL."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+
+    drafts = list(
+        db.scalars(
+            select(ClarificationDraft)
+            .where(
+                ClarificationDraft.project_id == project_id,
+                ClarificationDraft.status == "awaiting_buyer_approval",
+            )
+            .order_by(ClarificationDraft.created_at.desc())
+        ).all()
+    )
+    return [
+        {
+            "thread_id": d.thread_id,
+            "supplier_id": str(d.supplier_id),
+            "spec_version": d.spec_version,
+            "status": d.status,
+            "explanation_summary": d.explanation_summary,
+            "draft_english": d.draft_english,
+            "created_at": d.created_at.isoformat(),
+        }
+        for d in drafts
+    ]
+
+
 @router.post("/{project_id}/clarify/draft")
 def draft_supplier_clarification(
     project_id: UUID,
@@ -46,8 +81,8 @@ def draft_supplier_clarification(
     db: Session = Depends(get_db),
 ):
     """
-    Start the 4-node LangGraph workflow up to the HITL pause, returning an
-    editable English clarification draft based strictly on deterministic deviations.
+    Start the 4-node workflow up to the HITL pause and persist the pending draft
+    in PostgreSQL so it survives server restarts.
     """
     project = db.get(Project, project_id)
     if project is None:
@@ -74,9 +109,8 @@ def approve_supplier_clarification(
     db: Session = Depends(get_db),
 ):
     """
-    Resume the paused LangGraph HITL thread with the buyer's explicit decision.
-    When approved, translates via `mayura:v1`, synthesizes Hindi audio via
-    `bulbul:v4-flash`, and logs an immutable `AuditEvent`.
+    Approve or reject a pending HITL clarification draft (recovering durably from
+    PostgreSQL if the server restarted since `/draft`).
     """
     project = db.get(Project, project_id)
     if project is None:
@@ -85,6 +119,7 @@ def approve_supplier_clarification(
     try:
         return resume_clarification_hitl(
             thread_id=payload.thread_id,
+            project_id=str(project_id),
             approved=payload.approved,
             edited_english=payload.edited_english,
             speaker=payload.speaker,

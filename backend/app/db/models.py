@@ -203,6 +203,12 @@ class Artifact(Base):
         String(32), nullable=False, default="pending"
     )
     guardrail_details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Spec version active when this quote was uploaded + revision superseding tracking
+    spec_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    is_revision: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    superseded_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
@@ -323,3 +329,47 @@ class ArtifactChunk(Base):
     )
 
     project: Mapped["Project"] = relationship(back_populates="chunks")
+
+
+class ClarificationDraft(Base):
+    """
+    Durable HITL clarification state persisted in PostgreSQL so pending buyer
+    approvals survive FastAPI restarts instead of living only in MemorySaver.
+    """
+
+    __tablename__ = "clarification_drafts"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    thread_id: Mapped[str] = mapped_column(
+        String(160), unique=True, nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    supplier_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("suppliers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    spec_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    explanation_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    draft_english: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    final_english: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hindi_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    speaker: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    audio_storage_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="awaiting_buyer_approval"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )

@@ -295,6 +295,7 @@ def test_missing_fields_are_explicitly_flagged_never_hidden() -> None:
         artifacts=[voice_note],
     )
 
+    assert report.technical_status == "insufficient_data"
     codes = [d.rule_code for d in report.deviations]
     assert "MOQ_EXCEEDS_BUYER_QTY" in codes
     assert report.evidence_summary["fields_missing_count"] == 2
@@ -356,7 +357,7 @@ def test_quarantined_prompt_injection_is_excluded_from_compliance() -> None:
     )
 
     assert report.guardrail_flags_count == 1
-    assert report.technical_status == "incomplete"
+    assert report.technical_status == "non_compliant"
     assert report.commercial_summary["unit_price_usd"] == MISSING_VALUE
     assert report.deviations[0].rule_code == "PROMPT_INJECTION_QUARANTINED"
 

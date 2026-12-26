@@ -20,6 +20,8 @@ from app.sarvam import (
 )
 
 MAX_CHUNK_CHARS = 700
+MIN_RAG_SIMILARITY = 0.35
+NO_EVIDENCE_ANSWER = "No uploaded project evidence covers this question yet."
 
 
 def _split_into_chunks(text: str, *, limit: int = MAX_CHUNK_CHARS) -> list[str]:
@@ -151,17 +153,21 @@ def ask_project_assistant(
     """
     ensure_project_indexed(db, project)
 
+    # Query only chunks belonging to active (non-superseded) safe artifacts
     chunks = list(
         db.scalars(
-            select(ArtifactChunk).where(ArtifactChunk.project_id == project.id)
+            select(ArtifactChunk)
+            .join(Artifact, ArtifactChunk.artifact_id == Artifact.id)
+            .where(
+                ArtifactChunk.project_id == project.id,
+                Artifact.guardrail_status == "safe",
+                Artifact.superseded_by_id.is_(None),
+            )
         ).all()
     )
     if not chunks:
         return {
-            "answer": (
-                "No safe project documents or voice transcripts have been uploaded yet. "
-                "Upload supplier quotes or voice notes first."
-            ),
+            "answer": NO_EVIDENCE_ANSWER,
             "cited_documents": [],
             "chunks": [],
         }
@@ -174,7 +180,17 @@ def ask_project_assistant(
         ],
         key=lambda pair: pair[0],
         reverse=True,
-    )[:top_k]
+    )
+    relevant = [
+        (score, chunk) for score, chunk in scored if score >= MIN_RAG_SIMILARITY
+    ][:top_k]
+
+    if not relevant:
+        return {
+            "answer": NO_EVIDENCE_ANSWER,
+            "cited_documents": [],
+            "chunks": [],
+        }
 
     context_payload = [
         {
@@ -184,7 +200,7 @@ def ask_project_assistant(
             "text": chunk.chunk_text,
             "similarity": round(score, 4),
         }
-        for score, chunk in scored
+        for score, chunk in relevant
     ]
 
     rag_res = answer_project_rag(question, context_payload)
