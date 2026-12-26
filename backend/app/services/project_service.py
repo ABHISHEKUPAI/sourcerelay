@@ -42,11 +42,18 @@ def save_project_file(project_id: UUID, filename: str, file_bytes: bytes) -> str
 
 
 def _compute_missing_fields(spec_dict: dict[str, Any]) -> list[str]:
-    return [
+    missing = [
         key
         for key, value in spec_dict.items()
-        if key != "notes" and value == MISSING_VALUE
+        if key not in {"notes", "technical_specs", "category"}
+        and value == MISSING_VALUE
     ]
+    for item in spec_dict.get("technical_specs") or []:
+        val = item.get("value") if isinstance(item, dict) else None
+        key = item.get("key") if isinstance(item, dict) else None
+        if key and (val is None or (isinstance(val, str) and val.strip().lower() in {"", "missing", "null", "none"})):
+            missing.append(str(key))
+    return missing
 
 
 def get_active_spec(db: Session, project: Project) -> ProductSpec:
@@ -247,6 +254,12 @@ def ingest_supplier_artifact(
     audio_timestamp: str | None = None
     detected_lang = source_language
 
+    try:
+        active_spec = get_active_spec(db, project)
+        technical_specs = list((active_spec.spec_data or {}).get("technical_specs") or [])
+    except ValueError:
+        technical_specs = []
+
     if artifact_type == "voice_note":
         if not file_bytes:
             raise ValueError("Voice note upload requires audio bytes.")
@@ -255,6 +268,7 @@ def ingest_supplier_artifact(
             filename,
             mode="codemix",
             language_code=source_language or "unknown",
+            technical_specs=technical_specs,
         )
         raw_text = stt.transcript
         detected_lang = stt.detected_language or source_language
@@ -273,6 +287,7 @@ def ingest_supplier_artifact(
                 translated_text,
                 document_name=filename,
                 audio_timestamp=audio_timestamp,
+                technical_specs=technical_specs,
             )
             extracted_fields = terms.extracted_fields.model_dump()
             evidence_refs = {k: v.model_dump() for k, v in terms.evidence_refs.items()}
@@ -286,7 +301,10 @@ def ingest_supplier_artifact(
         guardrail = inspect_untrusted_text(raw_text, source_label=filename)
         if guardrail.is_safe:
             extraction = extract_quotation_from_document(
-                file_bytes, filename, language="en-IN"
+                file_bytes,
+                filename,
+                language="en-IN",
+                technical_specs=technical_specs,
             )
             extracted_fields = extraction.extracted_fields
             evidence_refs = {k: v.model_dump() for k, v in extraction.evidence_refs.items()}
@@ -308,6 +326,7 @@ def ingest_supplier_artifact(
             terms = extract_terms_from_text(
                 translated_text,
                 document_name=filename,
+                technical_specs=technical_specs,
             )
             extracted_fields = terms.extracted_fields.model_dump()
             evidence_refs = {k: v.model_dump() for k, v in terms.evidence_refs.items()}

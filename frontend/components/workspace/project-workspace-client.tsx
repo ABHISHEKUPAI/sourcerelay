@@ -63,7 +63,7 @@ export function ProjectWorkspaceClient({
     try {
       const [proj, sups, cmp] = await Promise.all([
         getProject(projectId),
-        listSuppliers(),
+        listSuppliers(projectId),
         getProjectComparison(projectId),
       ]);
       setProject(proj);
@@ -83,7 +83,7 @@ export function ProjectWorkspaceClient({
     let active = true;
     Promise.all([
       getProject(projectId),
-      listSuppliers(),
+      listSuppliers(projectId),
       getProjectComparison(projectId),
     ])
       .then(([proj, sups, cmp]) => {
@@ -206,6 +206,15 @@ export function ProjectWorkspaceClient({
                 </PopoverContent>
               </Popover>
 
+              {activeSpec?.spec_data?.category && (
+                <Badge
+                  variant="outline"
+                  className="border-zinc-200 bg-white text-zinc-700"
+                >
+                  {activeSpec.spec_data.category}
+                </Badge>
+              )}
+
               {missingCount > 0 && (
                 <Badge
                   variant="outline"
@@ -291,6 +300,7 @@ export function ProjectWorkspaceClient({
           <TabsContent value="suppliers">
             <SuppliersUploadsTab
               projectId={project.id}
+              category={activeSpec?.spec_data?.category ?? "General Manufacturing"}
               suppliers={suppliers}
               artifacts={project.artifacts}
               onUpdated={reloadWorkspace}
@@ -306,6 +316,7 @@ export function ProjectWorkspaceClient({
           <TabsContent value="matrix">
             <MismatchMatrixTab
               projectId={project.id}
+              specData={activeSpec?.spec_data ?? null}
               reports={reports}
               artifacts={project.artifacts}
               onRecompared={reloadWorkspace}

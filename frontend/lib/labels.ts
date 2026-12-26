@@ -30,6 +30,12 @@ export const RULE_LABELS: Record<string, string> = {
   GSM_ABOVE_TOLERANCE: "GSM Above Tolerance",
   COTTON_PCT_MISMATCH: "Cotton % Mismatch",
   NECK_LABELS_EXCLUDED: "Custom Labels Excluded",
+  SPEC_BELOW_MIN: "Below Minimum",
+  SPEC_ABOVE_MAX: "Exceeds Maximum",
+  SPEC_BELOW_TOLERANCE: "Below Tolerance",
+  SPEC_ABOVE_TOLERANCE: "Above Tolerance",
+  SPEC_BOOLEAN_MISMATCH: "Requirement Excluded",
+  SPEC_EXACT_MISMATCH: "Spec Mismatch",
   EXCLUSION_COST_ALERT: "Extra Charges",
   MOQ_EXCEEDS_BUYER_QTY: "MOQ Above Order Qty",
   UNIT_PRICE_OVER_TARGET: "Above Target Price",
@@ -101,10 +107,26 @@ export function formatFieldValue(key: string, value: unknown): string {
     if (value === true) return "Included";
     if (value === false) return "Extra / Excluded";
   }
+  if (typeof value === "boolean") {
+    return value ? "Included / Yes" : "Excluded / No";
+  }
   if (Array.isArray(value)) {
     return value.join("; ");
   }
   return String(value);
+}
+
+export function formatDynamicSpecValue(
+  value: unknown,
+  unit?: string | null
+): string {
+  if (value === undefined || value === null || value === MISSING_VALUE) {
+    return "Missing";
+  }
+  if (typeof value === "boolean") {
+    return value ? "Yes / Included" : "No / Excluded";
+  }
+  return unit ? `${value} ${unit}` : String(value);
 }
 
 /**

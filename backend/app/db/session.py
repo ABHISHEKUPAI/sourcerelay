@@ -72,3 +72,15 @@ def init_db() -> None:
         pass
 
     Base.metadata.create_all(bind=engine)
+
+    # Lightweight idempotent column migration for existing local databases.
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS "
+                    "project_id UUID REFERENCES projects(id) ON DELETE CASCADE"
+                )
+            )
+    except Exception:
+        pass

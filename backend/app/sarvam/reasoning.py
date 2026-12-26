@@ -25,6 +25,7 @@ from app.schemas.sourcing import (
     ExtractedQuoteFields,
     MISSING_VALUE,
     ProductSpecData,
+    TechnicalSpecItem,
 )
 
 MODEL_ID = "sarvam-105b"
@@ -134,43 +135,54 @@ def parse_buyer_intake(
     audio_timestamp: str | None = None,
 ) -> ParsedBuyerSpecResult:
     """
-    Convert unstructured buyer requirements into a structured `ProductSpecData`
-    with explicit `"missing"` values and verbatim evidence snippets.
+    Convert unstructured buyer requirements (any manufacturing category) into
+    universal fields + dynamic `technical_specs[]` with explicit `"missing"` flags.
     """
     system_prompt = (
-        "You are a precision garment-sourcing specification parser. "
+        "You are a precision manufacturing sourcing specification parser across ALL "
+        "industries (Apparel, Packaging, Precision Manufacturing, Leather, Electronics, etc.). "
         "Extract ONLY explicitly stated buyer requirements into JSON. "
-        "NEVER guess, infer, or invent missing numbers or terms; set any "
-        "unspecified field to the exact string \"missing\". "
-        "Return JSON with keys: `spec_data` and `evidence_snippets`. "
-        "`spec_data` keys: product_name, quantity (int or \"missing\"), "
-        "target_gsm (int or \"missing\"), gsm_tolerance (string or \"missing\"), "
-        "cotton_pct (number or \"missing\"), fabric_finish (string or \"missing\"), "
-        "fit_style (string or \"missing\"), custom_neck_labels_included (bool or \"missing\"), "
-        "size_distribution (object or \"missing\"), incoterm (string or \"missing\"), "
-        "destination (string or \"missing\"), target_unit_price_usd (number or \"missing\"), "
-        "max_lead_time_days (int or \"missing\"), notes (string). "
-        "`evidence_snippets` must map each populated field name to the exact verbatim "
-        "substring from the buyer text."
+        "NEVER guess or invent missing numbers; set unspecified universal fields to \"missing\" "
+        "and set unspecified technical_specs values to null.\n"
+        "Return JSON with keys: `spec_data` and `evidence_snippets`.\n"
+        "`spec_data` keys:\n"
+        "- product_name (string or \"missing\")\n"
+        "- category (e.g., \"Apparel\", \"Packaging\", \"Precision Manufacturing\", \"Leather\", \"Electronics\")\n"
+        "- quantity (int or \"missing\")\n"
+        "- destination (string or \"missing\")\n"
+        "- target_unit_price_usd (number or \"missing\")\n"
+        "- max_lead_time_days (int or \"missing\")\n"
+        "- incoterm (string or \"missing\")\n"
+        "- notes (string)\n"
+        "- technical_specs: array of objects, each with:\n"
+        "  {key (snake_case), label (Human Title), value (number|bool|string|null), "
+        "unit (string|null), rule_type (\"numeric_min\"|\"numeric_max\"|\"numeric_tolerance\"|\"exact\"|\"boolean\"), "
+        "tolerance (number|null), source_citation (verbatim substring or null)}\n"
+        "Include both stated technical specs AND 2-3 critical category-relevant missing specs with value=null "
+        "(e.g. for Packaging: dimensions, moisture_resistance; for Apparel: gsm_tolerance/size_distribution; "
+        "for CNC/Hardware: surface_finish, material_grade).\n"
+        "`evidence_snippets` must map populated universal field names to verbatim substrings."
     )
     payload = _chat_json(system_prompt, f"Buyer intake:\n{raw_text}")
 
     raw_spec = payload.get("spec_data") or {}
     spec_data = ProductSpecData.model_validate(raw_spec)
 
-    # Compute missing_fields deterministically in Python from the validated schema
-    # instead of trusting the LLM to list its own omissions.
+    # Compute missing_fields deterministically across universal + dynamic technical_specs[]
     spec_dict = spec_data.model_dump()
     missing_fields = [
         key
         for key, value in spec_dict.items()
-        if key != "notes" and value == MISSING_VALUE
+        if key not in {"notes", "technical_specs", "category"} and value == MISSING_VALUE
     ]
+    for item in spec_data.technical_specs:
+        if item.value is None or item.value == MISSING_VALUE:
+            missing_fields.append(item.key)
 
     snippets = payload.get("evidence_snippets") or {}
     evidence: dict[str, EvidenceReference] = {}
     for field_name, value in spec_dict.items():
-        if field_name == "notes" or value == MISSING_VALUE:
+        if field_name in {"notes", "technical_specs", "category"} or value == MISSING_VALUE:
             continue
         snippet = str(snippets.get(field_name) or f"{field_name}: {value}").strip()
         evidence[field_name] = EvidenceReference(
@@ -181,6 +193,21 @@ def parse_buyer_intake(
             raw_snippet=snippet,
             confidence=0.9,
         )
+
+    for item in spec_data.technical_specs:
+        if item.value is not None and item.value != MISSING_VALUE:
+            snippet = (
+                item.source_citation
+                or str(snippets.get(item.key) or f"{item.label}: {item.value}")
+            ).strip()
+            evidence[item.key] = EvidenceReference(
+                document_name=document_name,
+                page=None,
+                audio_timestamp=audio_timestamp,
+                bbox=None,
+                raw_snippet=snippet,
+                confidence=0.9,
+            )
 
     return ParsedBuyerSpecResult(
         spec_data=spec_data,
@@ -194,34 +221,71 @@ def extract_terms_from_text(
     *,
     document_name: str,
     audio_timestamp: str | None = None,
+    technical_specs: list[dict[str, Any]] | None = None,
 ) -> ExtractedTextTermsResult:
     """
-    Extract structured supplier quote/voice commitments from translated text
-    while keeping any unmentioned field explicitly as `"missing"`.
+    Extract universal commercial terms AND dynamic category-specific technical
+    values from a translated supplier voice note or message.
     """
+    spec_items = [TechnicalSpecItem.model_validate(s) for s in (technical_specs or [])]
+    dynamic_desc = "\n".join(
+        f"- {s.key} ({s.label}{f', unit: {s.unit}' if s.unit else ''}, type: {s.rule_type})"
+        for s in spec_items
+    )
+    dynamic_keys_hint = (
+        f"Also extract `technical_values` as an object mapping these exact keys to "
+        f"stated values (or \"missing\" if not mentioned):\n{dynamic_desc}"
+        if spec_items
+        else "Also extract `technical_values` as an object of any stated technical attributes."
+    )
+
     system_prompt = (
         "You extract structured manufacturing quotation commitments from a "
         "supplier message or voice transcript. NEVER guess unstated terms; "
-        "use the exact string \"missing\" for any absent field. "
-        "Return JSON with keys `extracted_fields` and `evidence_snippets`. "
+        "use the exact string \"missing\" for any absent field.\n"
+        "Return JSON with keys `extracted_fields` and `evidence_snippets`.\n"
         "`extracted_fields` keys: unit_price_usd (number or \"missing\"), "
-        "gsm (int or \"missing\"), cotton_pct (number or \"missing\"), "
         "moq (int or \"missing\"), lead_time_days (int or \"missing\"), "
         "incoterm (string or \"missing\"), payment_terms (string or \"missing\"), "
-        "custom_neck_labels_included (bool or \"missing\"), exclusions (array of strings). "
-        "`evidence_snippets` maps each non-missing field to a verbatim quote."
+        "exclusions (array of strings), technical_values (object).\n"
+        f"{dynamic_keys_hint}\n"
+        "`evidence_snippets` maps each non-missing field/technical key to a verbatim quote."
     )
     payload = _chat_json(system_prompt, f"Supplier text:\n{text}")
 
-    extracted = ExtractedQuoteFields.model_validate(payload.get("extracted_fields") or {})
+    raw_extracted = dict(payload.get("extracted_fields") or {})
+    raw_tech = dict(raw_extracted.get("technical_values") or {})
+    for s in spec_items:
+        if s.key not in raw_tech and s.key in raw_extracted:
+            raw_tech[s.key] = raw_extracted[s.key]
+        if s.key not in raw_tech or raw_tech[s.key] is None:
+            raw_tech[s.key] = MISSING_VALUE
+    raw_extracted["technical_values"] = raw_tech
+
+    extracted = ExtractedQuoteFields.model_validate(raw_extracted)
     snippets = payload.get("evidence_snippets") or {}
 
     evidence_refs: dict[str, EvidenceReference] = {}
     for field_name, value in extracted.model_dump().items():
+        if field_name == "technical_values":
+            continue
         if value == MISSING_VALUE or (field_name == "exclusions" and not value):
             continue
         snippet = str(snippets.get(field_name) or f"{field_name}: {value}").strip()
         evidence_refs[field_name] = EvidenceReference(
+            document_name=document_name,
+            page=None,
+            audio_timestamp=audio_timestamp,
+            bbox=None,
+            raw_snippet=snippet,
+            confidence=0.88,
+        )
+
+    for tech_key, tech_val in extracted.technical_values.items():
+        if tech_val is None or tech_val == MISSING_VALUE:
+            continue
+        snippet = str(snippets.get(tech_key) or f"{tech_key}: {tech_val}").strip()
+        evidence_refs[tech_key] = EvidenceReference(
             document_name=document_name,
             page=None,
             audio_timestamp=audio_timestamp,

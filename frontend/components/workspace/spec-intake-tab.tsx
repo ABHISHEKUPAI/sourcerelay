@@ -8,8 +8,10 @@ import {
   FileText,
   Info,
   Mic,
+  Plus,
   Save,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 
@@ -35,6 +37,8 @@ import {
   MISSING_VALUE,
   ProductSpec,
   ProductSpecData,
+  RuleType,
+  TechnicalSpecItem,
   submitMultimodalIntake,
   updateProjectSpec,
 } from "@/lib/api";
@@ -47,35 +51,20 @@ interface SpecIntakeTabProps {
   onUpdated: () => Promise<void>;
 }
 
-const SECONDARY_FIELD_KEYS = [
-  "gsm_tolerance",
-  "fabric_finish",
-  "incoterm",
-  "target_unit_price_usd",
-  "max_lead_time_days",
-  "size_distribution",
-] as const;
+const CATEGORIES = [
+  "Apparel",
+  "Packaging",
+  "Precision Manufacturing",
+  "Leather",
+  "Electronics",
+  "General Manufacturing",
+];
 
 function asInputValue(val: unknown): string {
   if (val === undefined || val === null || val === MISSING_VALUE) {
     return "";
   }
   return String(val);
-}
-
-function getInitialSizes(val: ProductSpecData["size_distribution"]): {
-  S: string;
-  M: string;
-  L: string;
-} {
-  if (val && typeof val === "object") {
-    return {
-      S: val.S !== undefined ? String(val.S) : "",
-      M: val.M !== undefined ? String(val.M) : "",
-      L: val.L !== undefined ? String(val.L) : "",
-    };
-  }
-  return { S: "", M: "", L: "" };
 }
 
 function FieldLabelWithCitation({
@@ -87,15 +76,17 @@ function FieldLabelWithCitation({
   htmlFor: string;
   label: string;
   isMissing: boolean;
-  citation?: EvidenceReference;
+  citation?: EvidenceReference | string | null;
 }) {
+  const snippet =
+    typeof citation === "string" ? citation : citation?.raw_snippet ?? null;
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-1.5">
         <Label htmlFor={htmlFor} className="text-xs font-medium text-zinc-700">
           {label}
         </Label>
-        {citation && (
+        {snippet && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -105,7 +96,7 @@ function FieldLabelWithCitation({
               <Info className="size-3.5" />
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-xs text-xs">
-              Source quote: &quot;{citation.raw_snippet}&quot;
+              Source quote: &quot;{snippet}&quot;
             </TooltipContent>
           </Tooltip>
         )}
@@ -139,33 +130,27 @@ export function SpecIntakeTab({
   >("text");
   const [submittingIntake, setSubmittingIntake] = useState(false);
   const [savingSpec, setSavingSpec] = useState(false);
-  const [showAdditional, setShowAdditional] = useState(false);
+  const [showCommercial, setShowCommercial] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [formState, setFormState] = useState<ProductSpecData>(() =>
     activeSpec
-      ? activeSpec.spec_data
+      ? {
+          ...activeSpec.spec_data,
+          technical_specs: activeSpec.spec_data.technical_specs ?? [],
+        }
       : {
           product_name: MISSING_VALUE,
+          category: "General Manufacturing",
           quantity: MISSING_VALUE,
-          target_gsm: MISSING_VALUE,
-          gsm_tolerance: MISSING_VALUE,
-          cotton_pct: MISSING_VALUE,
-          fabric_finish: MISSING_VALUE,
-          fit_style: MISSING_VALUE,
-          custom_neck_labels_included: MISSING_VALUE,
-          size_distribution: MISSING_VALUE,
-          incoterm: MISSING_VALUE,
           destination: MISSING_VALUE,
           target_unit_price_usd: MISSING_VALUE,
           max_lead_time_days: MISSING_VALUE,
+          incoterm: MISSING_VALUE,
           notes: "",
+          technical_specs: [],
         }
-  );
-
-  const [sizes, setSizes] = useState<{ S: string; M: string; L: string }>(() =>
-    getInitialSizes(activeSpec?.spec_data.size_distribution ?? MISSING_VALUE)
   );
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
@@ -221,18 +206,28 @@ export function SpecIntakeTab({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const sizeObj: Record<string, number> = {};
-      if (sizes.S.trim()) sizeObj.S = Number(sizes.S);
-      if (sizes.M.trim()) sizeObj.M = Number(sizes.M);
-      if (sizes.L.trim()) sizeObj.L = Number(sizes.L);
+      const cleanedTechSpecs = (formState.technical_specs ?? [])
+        .filter((item) => item.label.trim() !== "")
+        .map((item) => {
+          const slug =
+            item.key.trim() ||
+            item.label
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "_")
+              .replace(/^_|_$/g, "");
+          return {
+            ...item,
+            key: slug || "custom_spec",
+            label: item.label.trim(),
+          };
+        });
 
-      const payload: ProductSpecData = {
-        ...formState,
-        size_distribution:
-          Object.keys(sizeObj).length > 0 ? sizeObj : MISSING_VALUE,
-      };
       const updated = await updateProjectSpec(projectId, {
-        spec_data: payload,
+        spec_data: {
+          ...formState,
+          technical_specs: cleanedTechSpecs,
+        },
         evidence: activeSpec?.evidence ?? {},
         created_by: "buyer_edit",
       });
@@ -247,24 +242,62 @@ export function SpecIntakeTab({
     }
   };
 
+  const updateTechRow = (
+    idx: number,
+    patch: Partial<TechnicalSpecItem>
+  ) => {
+    setFormState((prev) => {
+      const next = [...(prev.technical_specs ?? [])];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...prev, technical_specs: next };
+    });
+  };
+
+  const addTechRow = () => {
+    setFormState((prev) => ({
+      ...prev,
+      technical_specs: [
+        ...(prev.technical_specs ?? []),
+        {
+          key: `custom_spec_${(prev.technical_specs ?? []).length + 1}`,
+          label: "",
+          value: null,
+          unit: null,
+          rule_type: "exact",
+          tolerance: null,
+          source_citation: null,
+        },
+      ],
+    }));
+  };
+
+  const removeTechRow = (idx: number) => {
+    setFormState((prev) => ({
+      ...prev,
+      technical_specs: (prev.technical_specs ?? []).filter((_, i) => i !== idx),
+    }));
+  };
+
   const missingSet = new Set(activeSpec?.missing_fields ?? []);
   const evidence = activeSpec?.evidence ?? {};
-  const secondaryMissingCount = SECONDARY_FIELD_KEYS.filter((k) =>
-    missingSet.has(k)
-  ).length;
+  const commercialMissingCount = [
+    "incoterm",
+    "target_unit_price_usd",
+    "max_lead_time_days",
+  ].filter((k) => missingSet.has(k)).length;
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Left: Multimodal Intake */}
-      <Card className="h-fit border-zinc-200 bg-white shadow-2xs lg:col-span-5">
+      <Card className="h-fit border-zinc-200 bg-white shadow-2xs lg:col-span-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
             <Sparkles className="size-4 text-zinc-700" />
             Update from Brief or File
           </CardTitle>
           <CardDescription className="text-xs text-zinc-500">
-            Paste buyer requirements or drop a voice note, PDF, or reference
-            image to generate a new spec version.
+            Paste requirements for any product or drop a voice note, PDF, or
+            drawing to build a structured spec.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -278,7 +311,7 @@ export function SpecIntakeTab({
               className="border-zinc-200 text-sm"
               value={intakeText}
               onChange={(e) => setIntakeText(e.target.value)}
-              placeholder="1,000 customised oversized cotton T-shirts, 220 GSM, 100% combed cotton, custom neck labels included, delivered to London..."
+              placeholder="e.g. 5,000 custom corrugated mailer boxes, 3-ply E-flute, min 32 ECT, Pantone 286C print, DDP Pune..."
             />
           </div>
 
@@ -332,16 +365,15 @@ export function SpecIntakeTab({
         </CardContent>
       </Card>
 
-      {/* Right: Editable Active Spec (6 Core Fields + Collapsible Secondary) */}
-      <Card className="border-zinc-200 bg-white shadow-2xs lg:col-span-7">
+      {/* Right: Universal Fields + Dynamic Technical Specs */}
+      <Card className="border-zinc-200 bg-white shadow-2xs lg:col-span-8">
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div className="space-y-1">
             <CardTitle className="text-base font-semibold text-zinc-900">
               Product Specification · v{activeSpec?.version ?? 1}
             </CardTitle>
             <CardDescription className="text-xs text-zinc-500">
-              Core requirements used to verify every supplier quote. Hover the
-              info icon to view the source excerpt.
+              Universal order details and category-specific technical rules.
             </CardDescription>
           </div>
           <Button
@@ -356,7 +388,7 @@ export function SpecIntakeTab({
           </Button>
         </CardHeader>
 
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-6">
           {statusMsg && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
               {statusMsg}
@@ -368,332 +400,422 @@ export function SpecIntakeTab({
             </div>
           )}
 
-          {/* 6 Core Fields */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <FieldLabelWithCitation
-                htmlFor="spec-product"
-                label="Product Name"
-                isMissing={missingSet.has("product_name")}
-                citation={evidence.product_name}
-              />
-              <Input
-                id="spec-product"
-                className="border-zinc-200"
-                value={asInputValue(formState.product_name)}
-                placeholder="Enter product name"
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    product_name: e.target.value || MISSING_VALUE,
-                  })
-                }
-              />
+          {/* Universal Fields */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              Universal Order Details
+            </h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <FieldLabelWithCitation
+                  htmlFor="spec-product"
+                  label="Product Name"
+                  isMissing={missingSet.has("product_name")}
+                  citation={evidence.product_name}
+                />
+                <Input
+                  id="spec-product"
+                  className="border-zinc-200"
+                  value={asInputValue(formState.product_name)}
+                  placeholder="Enter product name"
+                  onChange={(e) =>
+                    setFormState({
+                      ...formState,
+                      product_name: e.target.value || MISSING_VALUE,
+                    })
+                  }
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="spec-category"
+                  className="text-xs font-medium text-zinc-700"
+                >
+                  Category
+                </Label>
+                <select
+                  id="spec-category"
+                  className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                  value={
+                    CATEGORIES.includes(formState.category)
+                      ? formState.category
+                      : "General Manufacturing"
+                  }
+                  onChange={(e) =>
+                    setFormState({ ...formState, category: e.target.value })
+                  }
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  {!CATEGORIES.includes(formState.category) && (
+                    <option value={formState.category}>
+                      {formState.category}
+                    </option>
+                  )}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <FieldLabelWithCitation
+                  htmlFor="spec-qty"
+                  label="Quantity"
+                  isMissing={missingSet.has("quantity")}
+                  citation={evidence.quantity}
+                />
+                <Input
+                  id="spec-qty"
+                  type="number"
+                  className="border-zinc-200"
+                  value={asInputValue(formState.quantity)}
+                  placeholder="e.g. 1000"
+                  onChange={(e) =>
+                    setFormState({
+                      ...formState,
+                      quantity: e.target.value
+                        ? Number(e.target.value)
+                        : MISSING_VALUE,
+                    })
+                  }
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <FieldLabelWithCitation
+                  htmlFor="spec-dest"
+                  label="Destination"
+                  isMissing={missingSet.has("destination")}
+                  citation={evidence.destination}
+                />
+                <Input
+                  id="spec-dest"
+                  className="border-zinc-200"
+                  value={asInputValue(formState.destination)}
+                  placeholder="London, United Kingdom"
+                  onChange={(e) =>
+                    setFormState({
+                      ...formState,
+                      destination: e.target.value || MISSING_VALUE,
+                    })
+                  }
+                />
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <FieldLabelWithCitation
-                htmlFor="spec-qty"
-                label="Quantity"
-                isMissing={missingSet.has("quantity")}
-                citation={evidence.quantity}
-              />
-              <Input
-                id="spec-qty"
-                type="number"
-                className="border-zinc-200"
-                value={asInputValue(formState.quantity)}
-                placeholder="e.g. 1000"
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    quantity: e.target.value
-                      ? Number(e.target.value)
-                      : MISSING_VALUE,
-                  })
-                }
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabelWithCitation
-                htmlFor="spec-gsm"
-                label="Target GSM"
-                isMissing={missingSet.has("target_gsm")}
-                citation={evidence.target_gsm}
-              />
-              <Input
-                id="spec-gsm"
-                type="number"
-                className="border-zinc-200"
-                value={asInputValue(formState.target_gsm)}
-                placeholder="e.g. 220"
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    target_gsm: e.target.value
-                      ? Number(e.target.value)
-                      : MISSING_VALUE,
-                  })
-                }
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabelWithCitation
-                htmlFor="spec-cotton"
-                label="Cotton %"
-                isMissing={missingSet.has("cotton_pct")}
-                citation={evidence.cotton_pct}
-              />
-              <Input
-                id="spec-cotton"
-                type="number"
-                className="border-zinc-200"
-                value={asInputValue(formState.cotton_pct)}
-                placeholder="e.g. 100"
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    cotton_pct: e.target.value
-                      ? Number(e.target.value)
-                      : MISSING_VALUE,
-                  })
-                }
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabelWithCitation
-                htmlFor="spec-labels"
-                label="Custom Neck Labels"
-                isMissing={missingSet.has("custom_neck_labels_included")}
-                citation={evidence.custom_neck_labels_included}
-              />
-              <select
-                id="spec-labels"
-                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
-                value={
-                  formState.custom_neck_labels_included === true
-                    ? "true"
-                    : formState.custom_neck_labels_included === false
-                      ? "false"
-                      : "missing"
-                }
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    custom_neck_labels_included:
-                      e.target.value === "true"
-                        ? true
-                        : e.target.value === "false"
-                          ? false
-                          : MISSING_VALUE,
-                  })
-                }
+            {/* Collapsible Commercial Targets */}
+            <div className="rounded-lg border border-zinc-200 bg-zinc-50/50">
+              <button
+                type="button"
+                onClick={() => setShowCommercial((prev) => !prev)}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium text-zinc-700 hover:text-zinc-900"
               >
-                <option value="true">Included</option>
-                <option value="false">Not Required</option>
-                <option value="missing">Unspecified</option>
-              </select>
-            </div>
+                <span className="flex items-center gap-2">
+                  {showCommercial ? (
+                    <ChevronDown className="size-3.5" />
+                  ) : (
+                    <ChevronRight className="size-3.5" />
+                  )}
+                  Commercial Targets ({commercialMissingCount} missing)
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  {showCommercial ? "Hide" : "Expand"}
+                </span>
+              </button>
 
-            <div className="space-y-1.5">
-              <FieldLabelWithCitation
-                htmlFor="spec-dest"
-                label="Destination"
-                isMissing={missingSet.has("destination")}
-                citation={evidence.destination}
-              />
-              <Input
-                id="spec-dest"
-                className="border-zinc-200"
-                value={asInputValue(formState.destination)}
-                placeholder="London, United Kingdom"
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    destination: e.target.value || MISSING_VALUE,
-                  })
-                }
-              />
-            </div>
-          </div>
-
-          {/* Collapsible Additional & Missing Specs */}
-          <div className="rounded-lg border border-zinc-200 bg-zinc-50/50">
-            <button
-              type="button"
-              onClick={() => setShowAdditional((prev) => !prev)}
-              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-zinc-700 hover:text-zinc-900"
-            >
-              <span className="flex items-center gap-2">
-                {showAdditional ? (
-                  <ChevronDown className="size-3.5" />
-                ) : (
-                  <ChevronRight className="size-3.5" />
-                )}
-                Additional &amp; Missing Specs ({secondaryMissingCount} missing)
-              </span>
-              <span className="text-[11px] text-zinc-500">
-                {showAdditional ? "Hide" : "Expand"}
-              </span>
-            </button>
-
-            {showAdditional && (
-              <div className="grid gap-4 border-t border-zinc-200 p-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <FieldLabelWithCitation
-                    htmlFor="spec-tol"
-                    label="GSM Tolerance"
-                    isMissing={missingSet.has("gsm_tolerance")}
-                    citation={evidence.gsm_tolerance}
-                  />
-                  <Input
-                    id="spec-tol"
-                    className="border-zinc-200 bg-white"
-                    value={asInputValue(formState.gsm_tolerance)}
-                    placeholder="e.g. +/- 5 GSM"
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        gsm_tolerance: e.target.value || MISSING_VALUE,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabelWithCitation
-                    htmlFor="spec-finish"
-                    label="Fabric Finish"
-                    isMissing={missingSet.has("fabric_finish")}
-                    citation={evidence.fabric_finish}
-                  />
-                  <Input
-                    id="spec-finish"
-                    className="border-zinc-200 bg-white"
-                    value={asInputValue(formState.fabric_finish)}
-                    placeholder="e.g. 100% Combed Cotton"
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        fabric_finish: e.target.value || MISSING_VALUE,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabelWithCitation
-                    htmlFor="spec-incoterm"
-                    label="Incoterm"
-                    isMissing={missingSet.has("incoterm")}
-                    citation={evidence.incoterm}
-                  />
-                  <Input
-                    id="spec-incoterm"
-                    className="border-zinc-200 bg-white"
-                    value={asInputValue(formState.incoterm)}
-                    placeholder="e.g. CIF London / DDP"
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        incoterm: e.target.value || MISSING_VALUE,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabelWithCitation
-                    htmlFor="spec-price"
-                    label="Target Price (USD)"
-                    isMissing={missingSet.has("target_unit_price_usd")}
-                    citation={evidence.target_unit_price_usd}
-                  />
-                  <Input
-                    id="spec-price"
-                    type="number"
-                    step="0.01"
-                    className="border-zinc-200 bg-white"
-                    value={asInputValue(formState.target_unit_price_usd)}
-                    placeholder="e.g. 4.50"
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        target_unit_price_usd: e.target.value
-                          ? Number(e.target.value)
-                          : MISSING_VALUE,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabelWithCitation
-                    htmlFor="spec-lead"
-                    label="Max Lead Time (Days)"
-                    isMissing={missingSet.has("max_lead_time_days")}
-                    citation={evidence.max_lead_time_days}
-                  />
-                  <Input
-                    id="spec-lead"
-                    type="number"
-                    className="border-zinc-200 bg-white"
-                    value={asInputValue(formState.max_lead_time_days)}
-                    placeholder="e.g. 30"
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        max_lead_time_days: e.target.value
-                          ? Number(e.target.value)
-                          : MISSING_VALUE,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabelWithCitation
-                    htmlFor="spec-size-s"
-                    label="Size Distribution (S / M / L)"
-                    isMissing={missingSet.has("size_distribution")}
-                    citation={evidence.size_distribution}
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <Input
-                      id="spec-size-s"
-                      type="number"
-                      className="border-zinc-200 bg-white"
-                      placeholder="S"
-                      value={sizes.S}
-                      onChange={(e) =>
-                        setSizes({ ...sizes, S: e.target.value })
-                      }
+              {showCommercial && (
+                <div className="grid gap-4 border-t border-zinc-200 p-3.5 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <FieldLabelWithCitation
+                      htmlFor="spec-incoterm"
+                      label="Incoterm"
+                      isMissing={missingSet.has("incoterm")}
+                      citation={evidence.incoterm}
                     />
                     <Input
-                      id="spec-size-m"
-                      type="number"
+                      id="spec-incoterm"
                       className="border-zinc-200 bg-white"
-                      placeholder="M"
-                      value={sizes.M}
+                      value={asInputValue(formState.incoterm)}
+                      placeholder="CIF / DDP / FOB"
                       onChange={(e) =>
-                        setSizes({ ...sizes, M: e.target.value })
+                        setFormState({
+                          ...formState,
+                          incoterm: e.target.value || MISSING_VALUE,
+                        })
                       }
                     />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <FieldLabelWithCitation
+                      htmlFor="spec-price"
+                      label="Target Price (USD)"
+                      isMissing={missingSet.has("target_unit_price_usd")}
+                      citation={evidence.target_unit_price_usd}
+                    />
                     <Input
-                      id="spec-size-l"
+                      id="spec-price"
+                      type="number"
+                      step="0.01"
+                      className="border-zinc-200 bg-white"
+                      value={asInputValue(formState.target_unit_price_usd)}
+                      placeholder="e.g. 4.50"
+                      onChange={(e) =>
+                        setFormState({
+                          ...formState,
+                          target_unit_price_usd: e.target.value
+                            ? Number(e.target.value)
+                            : MISSING_VALUE,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <FieldLabelWithCitation
+                      htmlFor="spec-lead"
+                      label="Max Lead Time (Days)"
+                      isMissing={missingSet.has("max_lead_time_days")}
+                      citation={evidence.max_lead_time_days}
+                    />
+                    <Input
+                      id="spec-lead"
                       type="number"
                       className="border-zinc-200 bg-white"
-                      placeholder="L"
-                      value={sizes.L}
+                      value={asInputValue(formState.max_lead_time_days)}
+                      placeholder="e.g. 30"
                       onChange={(e) =>
-                        setSizes({ ...sizes, L: e.target.value })
+                        setFormState({
+                          ...formState,
+                          max_lead_time_days: e.target.value
+                            ? Number(e.target.value)
+                            : MISSING_VALUE,
+                        })
                       }
                     />
                   </div>
                 </div>
+              )}
+            </div>
+          </div>
+
+          {/* Dynamic Technical Specs */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                Technical Specifications ({(formState.technical_specs ?? []).length})
+              </h3>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="border-zinc-200"
+                onClick={addTechRow}
+              >
+                <Plus className="size-3" />
+                Add Custom Spec
+              </Button>
+            </div>
+
+            {(formState.technical_specs ?? []).length === 0 ? (
+              <p className="rounded-lg border border-dashed border-zinc-200 p-4 text-center text-xs text-zinc-500">
+                No technical specs yet. Click <strong>+ Add Custom Spec</strong>{" "}
+                or parse a brief on the left.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {(formState.technical_specs ?? []).map((item, idx) => {
+                  const isMissing =
+                    item.value === null ||
+                    item.value === undefined ||
+                    item.value === MISSING_VALUE ||
+                    item.value === "";
+                  const isNumericRule =
+                    item.rule_type === "numeric_min" ||
+                    item.rule_type === "numeric_max" ||
+                    item.rule_type === "numeric_tolerance";
+                  return (
+                    <div
+                      key={`${item.key}-${idx}`}
+                      className="grid items-end gap-2.5 rounded-lg border border-zinc-200 bg-zinc-50/40 p-3 sm:grid-cols-12"
+                    >
+                      <div className="space-y-1 sm:col-span-3">
+                        <FieldLabelWithCitation
+                          htmlFor={`tech-label-${idx}`}
+                          label="Attribute"
+                          isMissing={isMissing}
+                          citation={
+                            item.source_citation || evidence[item.key] || null
+                          }
+                        />
+                        <Input
+                          id={`tech-label-${idx}`}
+                          className="h-8 border-zinc-200 bg-white text-xs"
+                          value={item.label}
+                          placeholder="e.g. ECT Strength"
+                          onChange={(e) => {
+                            const label = e.target.value;
+                            const key = label
+                              .trim()
+                              .toLowerCase()
+                              .replace(/[^a-z0-9]+/g, "_")
+                              .replace(/^_|_$/g, "");
+                            updateTechRow(idx, {
+                              label,
+                              key: key || item.key,
+                            });
+                          }}
+                        />
+                      </div>
+
+                      <div className="space-y-1 sm:col-span-3">
+                        <Label
+                          htmlFor={`tech-val-${idx}`}
+                          className="text-xs text-zinc-600"
+                        >
+                          Target Value
+                        </Label>
+                        {item.rule_type === "boolean" ? (
+                          <select
+                            id={`tech-val-${idx}`}
+                            className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none"
+                            value={
+                              item.value === true
+                                ? "true"
+                                : item.value === false
+                                  ? "false"
+                                  : ""
+                            }
+                            onChange={(e) =>
+                              updateTechRow(idx, {
+                                value:
+                                  e.target.value === "true"
+                                    ? true
+                                    : e.target.value === "false"
+                                      ? false
+                                      : null,
+                              })
+                            }
+                          >
+                            <option value="">Unspecified</option>
+                            <option value="true">Included / Yes</option>
+                            <option value="false">No / Excluded</option>
+                          </select>
+                        ) : (
+                          <Input
+                            id={`tech-val-${idx}`}
+                            type={isNumericRule ? "number" : "text"}
+                            step="any"
+                            className="h-8 border-zinc-200 bg-white text-xs"
+                            value={
+                              item.value === null || item.value === undefined
+                                ? ""
+                                : String(item.value)
+                            }
+                            placeholder="Unspecified"
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (!raw) {
+                                updateTechRow(idx, { value: null });
+                              } else if (isNumericRule) {
+                                updateTechRow(idx, { value: Number(raw) });
+                              } else {
+                                updateTechRow(idx, { value: raw });
+                              }
+                            }}
+                          />
+                        )}
+                      </div>
+
+                      <div className="space-y-1 sm:col-span-2">
+                        <Label
+                          htmlFor={`tech-unit-${idx}`}
+                          className="text-xs text-zinc-600"
+                        >
+                          Unit
+                        </Label>
+                        <Input
+                          id={`tech-unit-${idx}`}
+                          className="h-8 border-zinc-200 bg-white text-xs"
+                          value={item.unit ?? ""}
+                          placeholder="GSM / mm / ECT"
+                          onChange={(e) =>
+                            updateTechRow(idx, {
+                              unit: e.target.value || null,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="space-y-1 sm:col-span-2">
+                        <Label
+                          htmlFor={`tech-rule-${idx}`}
+                          className="text-xs text-zinc-600"
+                        >
+                          Rule
+                        </Label>
+                        <select
+                          id={`tech-rule-${idx}`}
+                          className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none"
+                          value={item.rule_type}
+                          onChange={(e) =>
+                            updateTechRow(idx, {
+                              rule_type: e.target.value as RuleType,
+                            })
+                          }
+                        >
+                          <option value="exact">Exact Match</option>
+                          <option value="numeric_min">Minimum (≥)</option>
+                          <option value="numeric_max">Maximum (≤)</option>
+                          <option value="numeric_tolerance">Tolerance (±)</option>
+                          <option value="boolean">Yes / No</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-end gap-1.5 sm:col-span-2">
+                        {item.rule_type === "numeric_tolerance" ? (
+                          <div className="flex-1 space-y-1">
+                            <Label
+                              htmlFor={`tech-tol-${idx}`}
+                              className="text-xs text-zinc-600"
+                            >
+                              ± Tol
+                            </Label>
+                            <Input
+                              id={`tech-tol-${idx}`}
+                              type="number"
+                              step="any"
+                              className="h-8 border-zinc-200 bg-white text-xs"
+                              value={item.tolerance ?? ""}
+                              placeholder="0"
+                              onChange={(e) =>
+                                updateTechRow(idx, {
+                                  tolerance: e.target.value
+                                    ? Number(e.target.value)
+                                    : null,
+                                })
+                              }
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex-1" />
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-zinc-400 hover:text-rose-600"
+                          onClick={() => removeTechRow(idx)}
+                          title="Remove specification"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

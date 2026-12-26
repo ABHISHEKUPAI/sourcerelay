@@ -1,13 +1,14 @@
 """
-Idempotent database seed script for SourceRelay Phase 1.
+Idempotent database seed script for SourceRelay.
 
 Seeds:
-1. Three clearly labeled Tiruppur demonstration suppliers:
+1. Three clearly labeled Tiruppur demonstration suppliers (`project_id=None`,
+   scoped to Apparel / default demo projects):
    - Kaveri Knitwear Mills Pvt. Ltd. (Direct Manufacturer)
    - Noyyal Cotton Exports (Direct Manufacturer)
    - Deccan Apparel Sourcing Co. (Trading Company)
-2. One baseline demo sourcing project ("1,000 Oversized Cotton T-Shirts to London")
-   with its v1 ProductSpec and initial AuditEvent.
+2. One baseline demo sourcing project ("1,000 Oversized Combed Cotton T-Shirts (220 GSM) — London")
+   using the category-agnostic `ProductSpecData` + `technical_specs[]` format.
 
 IMPORTANT: All supplier profiles and verification badges are explicitly marked as
 curated demonstration data (`is_demo_data: True`), never live audits.
@@ -61,6 +62,7 @@ DEMO_SUPPLIERS: list[dict] = [
         ],
         "profile_metadata": {
             "is_demo_data": True,
+            "category": "Apparel",
             "monthly_capacity_units": 45000,
             "export_ports": ["Chennai", "Tuticorin"],
             "primary_contact_language": "hi",
@@ -101,6 +103,7 @@ DEMO_SUPPLIERS: list[dict] = [
         ],
         "profile_metadata": {
             "is_demo_data": True,
+            "category": "Apparel",
             "monthly_capacity_units": 60000,
             "export_ports": ["Chennai", "Cochin"],
             "primary_contact_language": "hi",
@@ -141,6 +144,7 @@ DEMO_SUPPLIERS: list[dict] = [
         ],
         "profile_metadata": {
             "is_demo_data": True,
+            "category": "Apparel",
             "monthly_capacity_units": 25000,
             "export_ports": ["Chennai", "Nhava Sheva"],
             "primary_contact_language": "en",
@@ -150,11 +154,85 @@ DEMO_SUPPLIERS: list[dict] = [
 
 DEMO_PROJECT_TITLE = "1,000 Oversized Combed Cotton T-Shirts (220 GSM) — London"
 
+DEFAULT_DEMO_SPEC_DATA: dict = {
+    "product_name": "Customised Oversized Cotton T-Shirt",
+    "category": "Apparel",
+    "quantity": 1000,
+    "destination": "London, United Kingdom",
+    "target_unit_price_usd": MISSING_VALUE,
+    "max_lead_time_days": MISSING_VALUE,
+    "incoterm": MISSING_VALUE,
+    "notes": "Seeded v1 spec from buyer prompt; missing fields flagged for buyer edit (v2).",
+    "technical_specs": [
+        {
+            "key": "gsm",
+            "label": "Fabric Weight",
+            "value": 220,
+            "unit": "GSM",
+            "rule_type": "numeric_tolerance",
+            "tolerance": 0.0,
+            "source_citation": "220 GSM",
+        },
+        {
+            "key": "cotton_pct",
+            "label": "Cotton %",
+            "value": 100,
+            "unit": "%",
+            "rule_type": "numeric_min",
+            "tolerance": None,
+            "source_citation": "100% combed cotton",
+        },
+        {
+            "key": "custom_neck_labels_included",
+            "label": "Custom Neck Labels",
+            "value": True,
+            "unit": None,
+            "rule_type": "boolean",
+            "tolerance": None,
+            "source_citation": "custom neck labels",
+        },
+        {
+            "key": "fabric_finish",
+            "label": "Fabric Finish",
+            "value": "Combed Cotton",
+            "unit": None,
+            "rule_type": "exact",
+            "tolerance": None,
+            "source_citation": "100% combed cotton",
+        },
+        {
+            "key": "fit_style",
+            "label": "Fit Style",
+            "value": "Oversized",
+            "unit": None,
+            "rule_type": "exact",
+            "tolerance": None,
+            "source_citation": "oversized cotton T-shirts",
+        },
+        {
+            "key": "size_distribution",
+            "label": "Size Distribution",
+            "value": None,
+            "unit": "pcs",
+            "rule_type": "exact",
+            "tolerance": None,
+            "source_citation": None,
+        },
+    ],
+}
+
+DEFAULT_DEMO_MISSING_FIELDS = [
+    "incoterm",
+    "target_unit_price_usd",
+    "max_lead_time_days",
+    "size_distribution",
+]
+
 
 def seed_database(db: Session) -> dict[str, int]:
     """
-    Upsert curated Tiruppur suppliers and ensure the baseline demo project exists.
-    Safe to run repeatedly without creating duplicate rows.
+    Upsert curated Tiruppur suppliers and ensure the baseline demo project exists
+    with the category-agnostic `technical_specs[]` format.
     """
     suppliers_created = 0
     suppliers_updated = 0
@@ -195,29 +273,8 @@ def seed_database(db: Session) -> dict[str, int]:
             project_id=project.id,
             version=1,
             is_active=True,
-            spec_data={
-                "product_name": "Customised Oversized Cotton T-Shirt",
-                "quantity": 1000,
-                "target_gsm": 220,
-                "gsm_tolerance": MISSING_VALUE,
-                "cotton_pct": 100.0,
-                "fabric_finish": "100% Combed Cotton",
-                "fit_style": "Oversized",
-                "custom_neck_labels_included": True,
-                "size_distribution": MISSING_VALUE,
-                "incoterm": MISSING_VALUE,
-                "destination": "London, United Kingdom",
-                "target_unit_price_usd": MISSING_VALUE,
-                "max_lead_time_days": MISSING_VALUE,
-                "notes": "Seeded v1 spec from buyer prompt; missing fields flagged for buyer edit (v2).",
-            },
-            missing_fields=[
-                "size_distribution",
-                "gsm_tolerance",
-                "incoterm",
-                "target_unit_price_usd",
-                "max_lead_time_days",
-            ],
+            spec_data=DEFAULT_DEMO_SPEC_DATA,
+            missing_fields=DEFAULT_DEMO_MISSING_FIELDS,
             evidence={
                 "quantity": {
                     "document_name": "buyer_intake_prompt",
@@ -227,7 +284,7 @@ def seed_database(db: Session) -> dict[str, int]:
                     "raw_snippet": "1,000 customised oversized cotton T-shirts",
                     "confidence": 1.0,
                 },
-                "target_gsm": {
+                "gsm": {
                     "document_name": "buyer_intake_prompt",
                     "page": None,
                     "audio_timestamp": None,
@@ -277,6 +334,12 @@ def seed_database(db: Session) -> dict[str, int]:
             )
         )
         project_created = 1
+    else:
+        # Upgrade any pre-refactor v1 spec in-place if it lacks `technical_specs`
+        for spec in existing_project.specs:
+            if "technical_specs" not in (spec.spec_data or {}):
+                spec.spec_data = DEFAULT_DEMO_SPEC_DATA
+                spec.missing_fields = DEFAULT_DEMO_MISSING_FIELDS
 
     db.commit()
     return {

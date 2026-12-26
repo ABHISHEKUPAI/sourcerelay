@@ -127,6 +127,7 @@ def compare_node(state: SourcingGraphState) -> SourcingGraphState:
                 "spec_version": r.spec_version,
                 "technical_status": r.technical_status,
                 "commercial_summary": r.commercial_summary,
+                "technical_values": r.technical_values,
                 "evidence_summary": r.evidence_summary,
                 "contradictions_count": r.contradictions_count,
                 "guardrail_flags_count": r.guardrail_flags_count,

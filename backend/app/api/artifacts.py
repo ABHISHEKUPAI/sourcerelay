@@ -3,19 +3,21 @@ Supplier, multimodal artifact upload, and deterministic multi-axis comparison ro
 """
 
 from pathlib import Path
-from uuid import UUID
+import re
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import SarvamConfigurationError
 from app.db.models import Artifact, Project, Supplier
 from app.db.session import get_db
 from app.sarvam.client import SarvamServiceError
-from app.schemas.sourcing import ArtifactRead, SupplierRead
+from app.schemas.sourcing import ArtifactRead, SupplierCreate, SupplierRead
 from app.services.project_service import (
+    get_active_spec,
     ingest_supplier_artifact,
     recompute_project_compliance,
 )
@@ -34,9 +36,89 @@ def _map_error(exc: Exception) -> HTTPException:
 
 
 @router.get("/suppliers", response_model=list[SupplierRead])
-def list_suppliers(db: Session = Depends(get_db)) -> list[Supplier]:
-    """List curated Tiruppur demonstration suppliers with explicit demo disclaimers."""
-    return list(db.scalars(select(Supplier).order_by(Supplier.name)).all())
+def list_suppliers(
+    project_id: UUID | None = Query(default=None),
+    include_demo: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> list[Supplier]:
+    """
+    List suppliers for a project:
+    - If `project_id` is omitted, returns curated global demo suppliers + custom ones.
+    - If `project_id` is provided, returns buyer-added suppliers for that project,
+      plus the 3 Tiruppur demo suppliers when the project category is Apparel
+      (or `include_demo=true`).
+    """
+    if project_id is None:
+        return list(db.scalars(select(Supplier).order_by(Supplier.name)).all())
+
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+
+    is_apparel_project = False
+    try:
+        spec = get_active_spec(db, project)
+        category = str((spec.spec_data or {}).get("category") or "").strip().lower()
+        is_apparel_project = category in {"apparel", "textiles", ""}
+    except ValueError:
+        is_apparel_project = True
+
+    if include_demo or is_apparel_project:
+        stmt = (
+            select(Supplier)
+            .where(or_(Supplier.project_id == project_id, Supplier.project_id.is_(None)))
+            .order_by(Supplier.name)
+        )
+    else:
+        stmt = (
+            select(Supplier)
+            .where(Supplier.project_id == project_id)
+            .order_by(Supplier.name)
+        )
+    return list(db.scalars(stmt).all())
+
+
+@router.post("/suppliers", response_model=SupplierRead, status_code=status.HTTP_201_CREATED)
+def create_supplier(
+    payload: SupplierCreate,
+    db: Session = Depends(get_db),
+) -> Supplier:
+    """Create a custom supplier for any manufacturing category and project."""
+    if payload.project_id is not None and db.get(Project, payload.project_id) is None:
+        raise HTTPException(status_code=404, detail=f"Project {payload.project_id} not found")
+
+    slug_base = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "supplier"
+    slug = f"{slug_base[:60]}-{uuid4().hex[:6]}"
+    supplier = Supplier(
+        project_id=payload.project_id,
+        slug=slug,
+        name=payload.name.strip(),
+        cluster=payload.cluster.strip(),
+        supplier_type=payload.supplier_type,
+        languages=[payload.preferred_language, "en"],
+        specialties=payload.specialties or ["Custom Manufacturing"],
+        stated_moq=payload.stated_moq,
+        demo_disclaimer=(
+            "Buyer-added supplier profile for this sourcing project — verify GST "
+            "and factory credentials independently before placing purchase orders."
+        ),
+        verification_badges=[
+            {
+                "label": "Buyer Added",
+                "status": "verified_demo",
+                "is_demo_data": True,
+                "note": "Added directly by buyer inside SourceRelay.",
+            }
+        ],
+        profile_metadata={
+            "is_demo_data": False,
+            "primary_contact_language": payload.preferred_language,
+        },
+    )
+    db.add(supplier)
+    db.commit()
+    db.refresh(supplier)
+    return supplier
 
 
 @router.post(
@@ -125,6 +207,7 @@ def _serialize_reports(reports) -> list[dict]:
             "spec_version": r.spec_version,
             "technical_status": r.technical_status,
             "commercial_summary": r.commercial_summary,
+            "technical_values": r.technical_values,
             "evidence_summary": r.evidence_summary,
             "contradictions_count": r.contradictions_count,
             "guardrail_flags_count": r.guardrail_flags_count,

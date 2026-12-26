@@ -31,21 +31,33 @@ export interface EvidenceReference {
   confidence: number;
 }
 
+export type RuleType =
+  | "numeric_min"
+  | "numeric_max"
+  | "numeric_tolerance"
+  | "exact"
+  | "boolean";
+
+export interface TechnicalSpecItem {
+  key: string;
+  label: string;
+  value: string | number | boolean | null;
+  unit?: string | null;
+  rule_type: RuleType;
+  tolerance?: number | null;
+  source_citation?: string | null;
+}
+
 export interface ProductSpecData {
   product_name: string;
+  category: string;
   quantity: number | "missing";
-  target_gsm: number | "missing";
-  gsm_tolerance: string;
-  cotton_pct: number | "missing";
-  fabric_finish: string;
-  fit_style: string;
-  custom_neck_labels_included: boolean | "missing";
-  size_distribution: Record<string, number> | "missing";
-  incoterm: string;
   destination: string;
   target_unit_price_usd: number | "missing";
   max_lead_time_days: number | "missing";
+  incoterm: string;
   notes: string;
+  technical_specs: TechnicalSpecItem[];
 }
 
 export interface ProductSpec {
@@ -69,6 +81,7 @@ export interface VerificationBadge {
 
 export interface Supplier {
   id: string;
+  project_id?: string | null;
   slug: string;
   name: string;
   cluster: string;
@@ -80,6 +93,16 @@ export interface Supplier {
   verification_badges: VerificationBadge[];
   profile_metadata: Record<string, unknown>;
   created_at: string;
+}
+
+export interface SupplierCreatePayload {
+  name: string;
+  cluster: string;
+  supplier_type: "direct_manufacturer" | "trading_company";
+  preferred_language: "hi" | "ta" | "gu" | "en";
+  stated_moq: number;
+  project_id?: string;
+  specialties?: string[];
 }
 
 export interface Artifact {
@@ -169,6 +192,7 @@ export interface SupplierComparisonReport {
     exclusions: string[];
     commercial_issues: number;
   };
+  technical_values: Record<string, unknown>;
   evidence_summary: {
     artifact_count: number;
     safe_artifact_count: number;
@@ -304,8 +328,19 @@ export function updateProjectSpec(
   });
 }
 
-export function listSuppliers(): Promise<Supplier[]> {
-  return requestJson<Supplier[]>("/api/suppliers");
+export function listSuppliers(projectId?: string): Promise<Supplier[]> {
+  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+  return requestJson<Supplier[]>(`/api/suppliers${qs}`);
+}
+
+export function createSupplier(
+  payload: SupplierCreatePayload
+): Promise<Supplier> {
+  return requestJson<Supplier>("/api/suppliers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function uploadSupplierArtifact(

@@ -7,7 +7,7 @@ Used for:
 - Transcribing buyer spoken sourcing requirements during multimodal intake.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -45,15 +45,24 @@ def transcribe_audio(
     language_code: str = "unknown",
     with_timestamps: bool = True,
     keyterms: list[str] | None = None,
+    technical_specs: list[dict[str, Any]] | None = None,
 ) -> TranscriptionResult:
     """
     Transcribe audio via Sarvam `saaras:v4`.
 
-    Defaults to `codemix` mode so mixed Hindi/English textile terms ("220 GSM",
-    "MOQ", "combed cotton") stay intact alongside Hindi speech.
+    Defaults to `codemix` mode and builds domain `keyterms` dynamically from
+    the project's `technical_specs[]` so manufacturing terms across any sector
+    (GSM, ECT, CNC tolerance, leather grade) stay intact.
     """
     if not file_bytes:
         raise ValueError("Cannot transcribe empty audio file.")
+
+    resolved_keyterms = list(keyterms or ["MOQ", "FOB", "CIF", "DDP", "EXW", "USD"])
+    if technical_specs:
+        for spec in technical_specs:
+            for candidate in (spec.get("label"), spec.get("unit"), spec.get("key")):
+                if candidate and str(candidate).strip() not in resolved_keyterms:
+                    resolved_keyterms.append(str(candidate).strip())
 
     client = get_sarvam_client()
     try:
@@ -64,7 +73,7 @@ def transcribe_audio(
             language_code=language_code,
             with_timestamps=with_timestamps,
             timestamp_granularity="segment",
-            keyterms=keyterms or ["GSM", "MOQ", "combed cotton", "Tiruppur", "FOB", "CIF", "DDP"],
+            keyterms=resolved_keyterms[:25],
         )
     except Exception as exc:
         raise SarvamServiceError(f"Sarvam saaras:v4 transcription failed: {exc}") from exc

@@ -18,58 +18,99 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.sarvam.client import SarvamServiceError, get_sarvam_client
-from app.schemas.sourcing import EvidenceReference, MISSING_VALUE
+from app.schemas.sourcing import (
+    EvidenceReference,
+    MISSING_VALUE,
+    TechnicalSpecItem,
+)
 
-QUOTATION_EXTRACTION_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "supplier_name": {
-            "type": "string",
-            "description": "Supplier or company name printed on the quotation, or null if absent.",
-        },
-        "unit_price_usd": {
-            "type": "number",
-            "description": "Quoted unit price per piece in USD. Do not guess if missing or in another currency.",
-        },
-        "currency": {
-            "type": "string",
-            "description": "Quoted currency code (e.g., USD, INR, GBP).",
-        },
-        "gsm": {
-            "type": "integer",
-            "description": "Fabric weight in GSM stated in the quotation, or null if not stated.",
-        },
-        "cotton_pct": {
-            "type": "number",
-            "description": "Cotton composition percentage (0-100), or null if not stated.",
-        },
-        "moq": {
-            "type": "integer",
-            "description": "Minimum Order Quantity (units), or null if not stated.",
-        },
-        "lead_time_days": {
-            "type": "integer",
-            "description": "Production or delivery lead time in days, or null if not stated.",
-        },
-        "incoterm": {
-            "type": "string",
-            "description": "Shipping Incoterm (e.g., FOB, CIF, DDP, EXW), or null if absent.",
-        },
-        "payment_terms": {
-            "type": "string",
-            "description": "Payment terms (e.g., 30% advance, 70% against BL), or null if absent.",
-        },
-        "custom_neck_labels_included": {
-            "type": "boolean",
-            "description": "True if custom neck labels are included in unit price, False if extra/excluded, null if not mentioned.",
-        },
-        "exclusions": {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": "Explicit exclusions or extra charges (e.g., 'custom neck labels billed extra', 'freight excluded').",
-        },
+UNIVERSAL_QUOTATION_PROPERTIES: dict[str, Any] = {
+    "supplier_name": {
+        "type": "string",
+        "description": "Supplier or company name printed on the quotation, or null if absent.",
+    },
+    "unit_price_usd": {
+        "type": "number",
+        "description": "Quoted unit price per piece in USD. Do not guess if missing or in another currency.",
+    },
+    "currency": {
+        "type": "string",
+        "description": "Quoted currency code (e.g., USD, INR, GBP).",
+    },
+    "moq": {
+        "type": "integer",
+        "description": "Minimum Order Quantity (units), or null if not stated.",
+    },
+    "lead_time_days": {
+        "type": "integer",
+        "description": "Production or delivery lead time in days, or null if not stated.",
+    },
+    "incoterm": {
+        "type": "string",
+        "description": "Shipping Incoterm (e.g., FOB, CIF, DDP, EXW), or null if absent.",
+    },
+    "payment_terms": {
+        "type": "string",
+        "description": "Payment terms (e.g., 30% advance, 70% against BL), or null if absent.",
+    },
+    "exclusions": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Explicit exclusions or extra charges (e.g., 'labels billed extra', 'freight excluded').",
     },
 }
+
+DEFAULT_TECHNICAL_PROPERTIES: dict[str, Any] = {
+    "gsm": {
+        "type": "integer",
+        "description": "Fabric weight in GSM stated in the quotation, or null if not stated.",
+    },
+    "cotton_pct": {
+        "type": "number",
+        "description": "Cotton composition percentage (0-100), or null if not stated.",
+    },
+    "custom_neck_labels_included": {
+        "type": "boolean",
+        "description": "True if custom neck labels are included in unit price, False if extra/excluded, null if not mentioned.",
+    },
+}
+
+
+def build_quotation_schema(
+    technical_specs: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """
+    Build a dynamic Document AI extraction schema combining universal commercial
+    properties with the active project's category-specific `technical_specs[]`.
+    """
+    props: dict[str, Any] = dict(UNIVERSAL_QUOTATION_PROPERTIES)
+    tech_keys: list[str] = []
+
+    if technical_specs:
+        for raw_item in technical_specs:
+            item = TechnicalSpecItem.model_validate(raw_item)
+            tech_keys.append(item.key)
+            if item.rule_type in {"numeric_min", "numeric_max", "numeric_tolerance"}:
+                json_type = "number"
+            elif item.rule_type == "boolean":
+                json_type = "boolean"
+            else:
+                json_type = "string"
+            unit_note = f" (unit: {item.unit})" if item.unit else ""
+            props[item.key] = {
+                "type": json_type,
+                "description": (
+                    f"{item.label}{unit_note} stated in the quotation, or null if not mentioned."
+                ),
+            }
+    else:
+        props.update(DEFAULT_TECHNICAL_PROPERTIES)
+        tech_keys = list(DEFAULT_TECHNICAL_PROPERTIES.keys())
+
+    return {"type": "object", "properties": props}, tech_keys
+
+
+QUOTATION_EXTRACTION_SCHEMA: dict[str, Any] = build_quotation_schema()[0]
 
 TERMINAL_SUCCESS_STATUSES = {"completed", "partially_completed"}
 TERMINAL_FAILURE_STATUSES = {"failed", "rejected"}
@@ -202,11 +243,13 @@ def extract_quotation_from_document(
     language: str = "en-IN",
     mode: Literal["basic", "advanced"] = "basic",
     schema: dict[str, Any] | None = None,
+    technical_specs: list[dict[str, Any]] | None = None,
     instructions: str | None = None,
     timeout_s: float = 120.0,
 ) -> DocumentExtractionResult:
     """
-    Run Sarvam `doc_ai.extract` (`sarvam-vision-v1`) on a PDF or image quotation.
+    Run Sarvam `doc_ai.extract` (`sarvam-vision-v1`) on a PDF or image quotation
+    using either an explicit schema or one dynamically generated from `technical_specs`.
 
     Never fills unprinted fields: any `None`/blank value becomes `"missing"`.
     """
@@ -215,7 +258,11 @@ def extract_quotation_from_document(
 
     client = get_sarvam_client()
     mime_type = _guess_mime_type(filename)
-    target_schema = schema or QUOTATION_EXTRACTION_SCHEMA
+    if schema is not None:
+        target_schema = schema
+        tech_keys: list[str] = []
+    else:
+        target_schema, tech_keys = build_quotation_schema(technical_specs)
 
     try:
         start_resp = client.doc_ai.extract(
@@ -243,6 +290,7 @@ def extract_quotation_from_document(
     annotations: dict[str, Any] = dict(getattr(results, "annotations", {}) or {})
 
     normalized_fields: dict[str, Any] = {}
+    technical_values: dict[str, Any] = {}
     evidence_refs: dict[str, EvidenceReference] = {}
 
     for field_name in target_schema.get("properties", {}).keys():
@@ -251,14 +299,21 @@ def extract_quotation_from_document(
             normalized_fields[field_name] = val if isinstance(val, list) else []
         elif val is None or (isinstance(val, str) and not val.strip()):
             normalized_fields[field_name] = MISSING_VALUE
+            if field_name in tech_keys:
+                technical_values[field_name] = MISSING_VALUE
         else:
             normalized_fields[field_name] = val
+            if field_name in tech_keys:
+                technical_values[field_name] = val
             evidence_refs[field_name] = _build_evidence_from_annotation(
                 field_name=field_name,
                 value=val,
                 annotation=annotations.get(field_name),
                 document_name=filename,
             )
+
+    if tech_keys:
+        normalized_fields["technical_values"] = technical_values
 
     return DocumentExtractionResult(
         job_id=start_resp.job_id,

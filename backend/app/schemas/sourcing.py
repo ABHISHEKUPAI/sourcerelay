@@ -1,6 +1,7 @@
 """
 Pydantic v2 schemas enforcing strict evidence traceability and explicit `"missing"`
-semantics across specs, supplier profiles, artifacts, deviations, and audit logs.
+semantics across category-agnostic specs, supplier profiles, artifacts,
+deviations, and audit logs.
 """
 
 from datetime import datetime
@@ -10,6 +11,14 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MISSING_VALUE: Literal["missing"] = "missing"
+
+RuleType = Literal[
+    "numeric_min",
+    "numeric_max",
+    "numeric_tolerance",
+    "exact",
+    "boolean",
+]
 
 
 class EvidenceReference(BaseModel):
@@ -33,33 +42,67 @@ class EvidenceReference(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
 
 
+class TechnicalSpecItem(BaseModel):
+    """
+    Category-agnostic technical requirement evaluated deterministically by `rule_type`.
+    Examples:
+    - Apparel: `gsm` (220 GSM, `numeric_tolerance`), `cotton_pct` (100%, `numeric_min`)
+    - Packaging: `ect_strength` (32 ECT, `numeric_min`), `flute_type` ("3-ply E-flute", `exact`)
+    - Precision Manufacturing: `bore_diameter` (12.5 mm, `numeric_tolerance`, tol=0.05)
+    """
+
+    key: str = Field(min_length=1, max_length=80)
+    label: str = Field(min_length=1, max_length=120)
+    value: str | float | int | bool | None = None
+    unit: str | None = None
+    rule_type: RuleType = "exact"
+    tolerance: float | None = None
+    source_citation: str | None = None
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def normalize_key(cls, v: Any) -> str:
+        raw = str(v or "").strip().lower().replace(" ", "_").replace("-", "_")
+        return raw or "custom_spec"
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def normalize_missing_value(cls, v: Any) -> Any:
+        if isinstance(v, str) and v.strip().lower() in {"", "missing", "null", "none"}:
+            return None
+        return v
+
+
 class ProductSpecData(BaseModel):
     """
-    Structured sourcing specification parsed from buyer intake and editable across
-    versions (v1 -> v2). Unspecified fields stay explicitly `"missing"`.
+    Category-agnostic sourcing specification split into:
+    1. Universal commercial/logistics fields (all industries)
+    2. Dynamic `technical_specs[]` evaluated deterministically by rule_type
     """
 
     product_name: str = MISSING_VALUE
+    category: str = "General Manufacturing"
     quantity: int | Literal["missing"] = MISSING_VALUE
-    target_gsm: int | Literal["missing"] = MISSING_VALUE
-    gsm_tolerance: str = MISSING_VALUE
-    cotton_pct: float | Literal["missing"] = MISSING_VALUE
-    fabric_finish: str = MISSING_VALUE
-    fit_style: str = MISSING_VALUE
-    custom_neck_labels_included: bool | Literal["missing"] = MISSING_VALUE
-    size_distribution: dict[str, int] | Literal["missing"] = MISSING_VALUE
-    incoterm: str = MISSING_VALUE
     destination: str = MISSING_VALUE
     target_unit_price_usd: float | Literal["missing"] = MISSING_VALUE
     max_lead_time_days: int | Literal["missing"] = MISSING_VALUE
+    incoterm: str = MISSING_VALUE
     notes: str = ""
+    technical_specs: list[TechnicalSpecItem] = Field(default_factory=list)
 
-    @field_validator("gsm_tolerance", "fabric_finish", "fit_style", "incoterm", "destination", mode="before")
+    @field_validator("product_name", "incoterm", "destination", mode="before")
     @classmethod
     def coerce_empty_to_missing(cls, value: Any) -> Any:
         if value is None or (isinstance(value, str) and not value.strip()):
             return MISSING_VALUE
         return value
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def default_category(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "General Manufacturing"
+        return str(value).strip()
 
 
 class ProductSpecCreate(BaseModel):
@@ -95,10 +138,23 @@ class VerificationBadge(BaseModel):
     note: str
 
 
+class SupplierCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    cluster: str = Field(min_length=2, max_length=120)
+    supplier_type: Literal["direct_manufacturer", "trading_company"] = (
+        "direct_manufacturer"
+    )
+    preferred_language: Literal["hi", "ta", "gu", "en"] = "hi"
+    stated_moq: int = Field(default=500, ge=1)
+    project_id: UUID | None = None
+    specialties: list[str] = Field(default_factory=list)
+
+
 class SupplierRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    project_id: UUID | None = None
     slug: str
     name: str
     cluster: str
@@ -114,19 +170,19 @@ class SupplierRead(BaseModel):
 
 class ExtractedQuoteFields(BaseModel):
     """
-    Normalized supplier quotation / voice commitment schema.
-    Any absent field MUST remain `"missing"` rather than guessed by an LLM.
+    Normalized supplier quotation / voice commitment schema supporting both
+    universal commercial fields and dynamic category-specific technical values.
     """
 
+    model_config = ConfigDict(extra="allow")
+
     unit_price_usd: float | Literal["missing"] = MISSING_VALUE
-    gsm: int | Literal["missing"] = MISSING_VALUE
-    cotton_pct: float | Literal["missing"] = MISSING_VALUE
     moq: int | Literal["missing"] = MISSING_VALUE
     lead_time_days: int | Literal["missing"] = MISSING_VALUE
     incoterm: str = MISSING_VALUE
     payment_terms: str = MISSING_VALUE
-    custom_neck_labels_included: bool | Literal["missing"] = MISSING_VALUE
     exclusions: list[str] = Field(default_factory=list)
+    technical_values: dict[str, Any] = Field(default_factory=dict)
 
 
 class ArtifactRead(BaseModel):

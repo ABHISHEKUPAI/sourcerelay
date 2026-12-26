@@ -25,13 +25,20 @@ import {
   Deviation,
   EvidenceReference,
   MISSING_VALUE,
+  ProductSpecData,
   SupplierComparisonReport,
   runProjectComparison,
 } from "@/lib/api";
-import { formatFieldValue, humanizeField, humanizeRule } from "@/lib/labels";
+import {
+  formatDynamicSpecValue,
+  formatFieldValue,
+  humanizeField,
+  humanizeRule,
+} from "@/lib/labels";
 
 interface MismatchMatrixTabProps {
   projectId: string;
+  specData: ProductSpecData | null;
   reports: SupplierComparisonReport[];
   artifacts: Artifact[];
   onRecompared: () => Promise<void>;
@@ -49,25 +56,12 @@ interface CellState {
   artifact: Artifact | null;
 }
 
-const KEY_ROWS: Array<{
-  key:
-    | "unit_price_usd"
-    | "gsm"
-    | "cotton_pct"
-    | "moq"
-    | "custom_neck_labels_included"
-    | "lead_time_days"
-    | "overall_status";
+interface DynamicRow {
+  key: string;
   label: string;
-}> = [
-  { key: "unit_price_usd", label: "Unit Price" },
-  { key: "gsm", label: "GSM" },
-  { key: "cotton_pct", label: "Cotton %" },
-  { key: "moq", label: "MOQ" },
-  { key: "custom_neck_labels_included", label: "Custom Labels" },
-  { key: "lead_time_days", label: "Lead Time" },
-  { key: "overall_status", label: "Overall Status" },
-];
+  kind: "commercial" | "technical" | "status";
+  unit?: string | null;
+}
 
 function getLatestSafeArtifact(
   supplierId: string,
@@ -91,8 +85,12 @@ function getFieldArtifactAndRef(
     .reverse();
 
   for (const art of safe) {
-    const val = art.extracted_fields?.[fieldKey];
-    if (val !== undefined && val !== MISSING_VALUE) {
+    const techVals =
+      (art.extracted_fields?.technical_values as
+        | Record<string, unknown>
+        | undefined) ?? {};
+    const val = art.extracted_fields?.[fieldKey] ?? techVals[fieldKey];
+    if (val !== undefined && val !== null && val !== MISSING_VALUE) {
       return {
         artifact: art,
         citation: art.evidence_refs?.[fieldKey] ?? null,
@@ -106,16 +104,19 @@ function getFieldArtifactAndRef(
 
 function resolveCellState(
   rep: SupplierComparisonReport,
-  rowKey: (typeof KEY_ROWS)[number]["key"],
+  row: DynamicRow,
   artifacts: Artifact[]
 ): CellState {
-  if (rowKey === "overall_status") {
+  if (row.kind === "status") {
     const fallbackArt =
       getLatestSafeArtifact(rep.supplier_id, artifacts) ??
       artifacts.find((a) => a.supplier_id === rep.supplier_id) ??
       null;
 
-    if (rep.guardrail_flags_count > 0 && rep.evidence_summary.safe_artifact_count === 0) {
+    if (
+      rep.guardrail_flags_count > 0 &&
+      rep.evidence_summary.safe_artifact_count === 0
+    ) {
       return {
         display: "Blocked",
         tone: "mismatch",
@@ -131,7 +132,10 @@ function resolveCellState(
         artifact: fallbackArt,
       };
     }
-    if (rep.technical_status === "non_compliant" || rep.contradictions_count > 0) {
+    if (
+      rep.technical_status === "non_compliant" ||
+      rep.contradictions_count > 0
+    ) {
       return {
         display: "Mismatch",
         tone: "mismatch",
@@ -149,23 +153,22 @@ function resolveCellState(
 
   const { artifact, citation } = getFieldArtifactAndRef(
     rep.supplier_id,
-    rowKey,
+    row.key,
     artifacts
   );
 
   let rawVal: unknown = MISSING_VALUE;
-  if (
-    rowKey === "unit_price_usd" ||
-    rowKey === "moq" ||
-    rowKey === "lead_time_days"
-  ) {
-    rawVal = rep.commercial_summary[rowKey];
-  } else if (artifact) {
-    rawVal = artifact.extracted_fields?.[rowKey] ?? MISSING_VALUE;
+  if (row.kind === "commercial") {
+    rawVal =
+      rep.commercial_summary[
+        row.key as keyof typeof rep.commercial_summary
+      ] ?? MISSING_VALUE;
+  } else {
+    rawVal = rep.technical_values?.[row.key] ?? MISSING_VALUE;
   }
 
-  const fieldDevs = rep.deviations.filter((d) => d.field_name === rowKey);
-  const hasCriticalOrWarning = fieldDevs.some(
+  const fieldDevs = rep.deviations.filter((d) => d.field_name === row.key);
+  const hasIssue = fieldDevs.some(
     (d) =>
       d.axis !== "evidence_missing" &&
       (d.severity === "critical" || d.severity === "warning")
@@ -180,9 +183,14 @@ function resolveCellState(
     };
   }
 
+  const display =
+    row.kind === "commercial"
+      ? formatFieldValue(row.key, rawVal)
+      : formatDynamicSpecValue(rawVal, row.unit);
+
   return {
-    display: formatFieldValue(rowKey, rawVal),
-    tone: hasCriticalOrWarning ? "mismatch" : "compliant",
+    display,
+    tone: hasIssue ? "mismatch" : "compliant",
     citation: citation ?? fieldDevs[0]?.evidence?.[0] ?? null,
     artifact,
   };
@@ -200,6 +208,7 @@ const TONE_CLASSES: Record<CellState["tone"], string> = {
 
 export function MismatchMatrixTab({
   projectId,
+  specData,
   reports,
   artifacts,
   onRecompared,
@@ -223,6 +232,23 @@ export function MismatchMatrixTab({
       setRunning(false);
     }
   };
+
+  // Build comparison rows dynamically from Universal Fields + Technical Specs[]
+  const dynamicRows: DynamicRow[] = [
+    { key: "unit_price_usd", label: "Unit Price", kind: "commercial" },
+    { key: "moq", label: "MOQ", kind: "commercial" },
+    { key: "lead_time_days", label: "Lead Time", kind: "commercial" },
+    { key: "incoterm", label: "Incoterm", kind: "commercial" },
+    ...(specData?.technical_specs ?? [])
+      .filter((item) => item.value !== null && item.value !== undefined)
+      .map((item) => ({
+        key: item.key,
+        label: item.label,
+        kind: "technical" as const,
+        unit: item.unit,
+      })),
+    { key: "overall_status", label: "Overall Status", kind: "status" },
+  ];
 
   return (
     <div className="space-y-6">
@@ -266,8 +292,8 @@ export function MismatchMatrixTab({
                 No supplier quotes uploaded yet
               </p>
               <p className="max-w-sm text-xs text-zinc-500">
-                Upload PDF quotes or Hindi voice notes to compare pricing, GSM,
-                cotton %, and missing terms side by side.
+                Upload PDF quotes or voice notes to compare pricing, technical
+                specs, and missing terms side by side.
               </p>
               <Button size="sm" onClick={onGoToUploads}>
                 Upload Quotes
@@ -279,9 +305,9 @@ export function MismatchMatrixTab({
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-zinc-200 text-xs font-medium text-zinc-500">
-                    <th className="w-40 py-3 pr-4">Specification</th>
+                    <th className="w-44 py-3 pr-4">Specification</th>
                     {reports.map((rep) => (
-                      <th key={rep.supplier_id} className="min-w-44 py-3 px-3">
+                      <th key={rep.supplier_id} className="min-w-44 px-3 py-3">
                         <div className="flex flex-col gap-0.5">
                           <span className="font-semibold text-zinc-900">
                             {rep.supplier_name}
@@ -300,15 +326,18 @@ export function MismatchMatrixTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200">
-                  {KEY_ROWS.map((row) => (
+                  {dynamicRows.map((row) => (
                     <tr key={row.key}>
                       <td className="py-3 pr-4 text-xs font-medium text-zinc-600">
                         {row.label}
                       </td>
                       {reports.map((rep) => {
-                        const cell = resolveCellState(rep, row.key, artifacts);
+                        const cell = resolveCellState(rep, row, artifacts);
                         return (
-                          <td key={`${rep.supplier_id}-${row.key}`} className="py-2.5 px-3">
+                          <td
+                            key={`${rep.supplier_id}-${row.key}`}
+                            className="px-3 py-2.5"
+                          >
                             <button
                               type="button"
                               onClick={() =>
@@ -368,13 +397,11 @@ export function MismatchMatrixTab({
                   {nonEmpty.map((dev: Deviation, idx: number) => {
                     const isCritical = dev.severity === "critical";
                     const isMissing = dev.axis === "evidence_missing";
-                    const matchedArt =
-                      dev.evidence?.[0]?.document_name
-                        ? artifacts.find(
-                            (a) =>
-                              a.filename === dev.evidence[0].document_name
-                          ) ?? null
-                        : getLatestSafeArtifact(rep.supplier_id, artifacts);
+                    const matchedArt = dev.evidence?.[0]?.document_name
+                      ? artifacts.find(
+                          (a) => a.filename === dev.evidence[0].document_name
+                        ) ?? null
+                      : getLatestSafeArtifact(rep.supplier_id, artifacts);
 
                     return (
                       <div

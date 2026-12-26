@@ -30,6 +30,9 @@ import { Project, createProject, getHealth, listProjects } from "@/lib/api";
 const DEMO_SCENARIO_TEXT =
   "Looking to source 1,000 customised oversized cotton T-shirts, 220 GSM, 100% combed cotton, custom neck labels included, delivered to London from Tiruppur.";
 
+const PACKAGING_SCENARIO_TEXT =
+  "Looking to source 5,000 custom corrugated mailer boxes, 3-ply E-flute kraft board, minimum 32 ECT strength, Pantone 286C exterior print, aqueous moisture coating included, delivered DDP Pune.";
+
 export default function OverviewPage() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -86,6 +89,14 @@ export default function OverviewPage() {
     setRawIntakeText(DEMO_SCENARIO_TEXT);
   };
 
+  const handleFillOtherCategory = () => {
+    setTitle("5,000 Custom Corrugated Mailer Boxes — Pune");
+    setBuyerCompany("Sahyadri D2C Foods");
+    setDestinationCity("Pune");
+    setDestinationCountry("India");
+    setRawIntakeText(PACKAGING_SCENARIO_TEXT);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -123,7 +134,7 @@ export default function OverviewPage() {
             </span>
             <span className="hidden text-xs text-zinc-400 sm:inline">·</span>
             <span className="hidden text-xs text-zinc-500 sm:inline">
-              Sourcing Intelligence
+              Indian Manufacturing Sourcing Intelligence
             </span>
           </div>
 
@@ -172,17 +183,28 @@ export default function OverviewPage() {
               </DialogTrigger>
               <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                  <div className="flex items-center justify-between pr-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
                     <DialogTitle>New Sourcing Project</DialogTitle>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={handleFillDemo}
-                    >
-                      <Sparkles className="size-3" />
-                      Fill Demo
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={handleFillDemo}
+                      >
+                        <Sparkles className="size-3" />
+                        Apparel Demo
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="border-zinc-200"
+                        onClick={handleFillOtherCategory}
+                      >
+                        Try Another Category
+                      </Button>
+                    </div>
                   </div>
                   <DialogDescription>
                     Enter your product requirements in plain text to create an

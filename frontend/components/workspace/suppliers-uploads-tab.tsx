@@ -5,6 +5,7 @@ import { useDropzone } from "react-dropzone";
 import {
   FileText,
   Mic,
+  Plus,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -20,18 +21,30 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Artifact,
   MISSING_VALUE,
   Supplier,
+  createSupplier,
   uploadSupplierArtifact,
 } from "@/lib/api";
 import { formatFieldValue, humanizeField } from "@/lib/labels";
 
 interface SuppliersUploadsTabProps {
   projectId: string;
+  category: string;
   suppliers: Supplier[];
   artifacts: Artifact[];
   onUpdated: () => Promise<void>;
@@ -54,6 +67,7 @@ function detectArtifactType(file: File): DetectedArtifactType {
 
 export function SuppliersUploadsTab({
   projectId,
+  category,
   suppliers,
   artifacts,
   onUpdated,
@@ -69,6 +83,18 @@ export function SuppliersUploadsTab({
   const [loadingSample, setLoadingSample] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Add Supplier modal state
+  const [addOpen, setAddOpen] = useState(false);
+  const [supName, setSupName] = useState("");
+  const [supCluster, setSupCluster] = useState("");
+  const [supType, setSupType] = useState<
+    "direct_manufacturer" | "trading_company"
+  >("direct_manufacturer");
+  const [supLang, setSupLang] = useState<"hi" | "ta" | "gu" | "en">("hi");
+  const [supMoq, setSupMoq] = useState("500");
+  const [addingSupplier, setAddingSupplier] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   const onDrop = useCallback((accepted: File[]) => {
     const picked = accepted[0];
@@ -88,7 +114,39 @@ export function SuppliersUploadsTab({
     },
   });
 
-  const activeSupplierId = selectedSupplierId || suppliers[0]?.id || "";
+  const activeSupplierId =
+    suppliers.some((s) => s.id === selectedSupplierId)
+      ? selectedSupplierId
+      : suppliers[0]?.id ?? "";
+
+  const handleAddSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supName.trim() || !supCluster.trim()) return;
+    setAddingSupplier(true);
+    setAddError(null);
+    try {
+      const created = await createSupplier({
+        name: supName.trim(),
+        cluster: supCluster.trim(),
+        supplier_type: supType,
+        preferred_language: supLang,
+        stated_moq: Number(supMoq) || 500,
+        project_id: projectId,
+      });
+      setSelectedSupplierId(created.id);
+      setSupName("");
+      setSupCluster("");
+      setSupMoq("500");
+      setAddOpen(false);
+      await onUpdated();
+    } catch (err) {
+      setAddError(
+        err instanceof Error ? err.message : "Failed to add supplier"
+      );
+    } finally {
+      setAddingSupplier(false);
+    }
+  };
 
   const handleUpload = async () => {
     if (!activeSupplierId) return;
@@ -211,64 +269,197 @@ export function SuppliersUploadsTab({
   const supplierMap = new Map(suppliers.map((s) => [s.id, s]));
   const supplierArtifacts = artifacts.filter((a) => a.supplier_id !== null);
   const detectedPreview = file ? detectArtifactType(file) : null;
+  const hasApparelDemoSuppliers = suppliers.some(
+    (s) => s.slug === "kaveri-knitwear-mills"
+  );
 
   return (
     <div className="space-y-6">
-      {/* Subtle 1-line demo caption + 3 Decluttered Supplier Cards */}
+      {/* Header Row with + Add Supplier */}
       <div className="space-y-3">
-        <p className="text-xs text-zinc-500">
-          Curated Tiruppur demo suppliers · Select a supplier to upload a quote
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-zinc-500">
+            {hasApparelDemoSuppliers
+              ? "Curated Tiruppur demo suppliers & project suppliers · Select a supplier to upload a quote"
+              : `${category} suppliers for this project`}
+          </p>
 
-        <div className="grid gap-4 md:grid-cols-3">
-          {suppliers.map((sup) => {
-            const isSelected = activeSupplierId === sup.id;
-            const gstBadge =
-              sup.verification_badges.find((b) => b.status === "verified_demo")
-                ?.label ?? "GST Verified";
-            return (
-              <Card
-                key={sup.id}
-                onClick={() => setSelectedSupplierId(sup.id)}
-                className={`cursor-pointer border-zinc-200 bg-white transition-all shadow-2xs ${
-                  isSelected
-                    ? "border-zinc-900 ring-1 ring-zinc-900"
-                    : "hover:border-zinc-300"
-                }`}
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger
+              render={
+                <Button variant="outline" size="sm" className="border-zinc-200" />
+              }
+            >
+              <Plus className="size-3.5" />
+              Add Supplier
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Add Supplier</DialogTitle>
+                <DialogDescription>
+                  Add an Indian manufacturer or trading company for this project.
+                </DialogDescription>
+              </DialogHeader>
+              <form
+                onSubmit={(e) => void handleAddSupplier(e)}
+                className="space-y-4"
               >
-                <CardHeader className="space-y-1.5 pb-2">
-                  <CardTitle className="text-sm font-semibold text-zinc-900">
-                    {sup.name}
-                  </CardTitle>
-                  <CardDescription className="text-xs text-zinc-500">
-                    {sup.cluster}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge
-                      variant="outline"
-                      className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                <div className="space-y-1.5">
+                  <Label htmlFor="sup-name">Supplier Name</Label>
+                  <Input
+                    id="sup-name"
+                    required
+                    value={supName}
+                    onChange={(e) => setSupName(e.target.value)}
+                    placeholder="e.g. Deccan Boxworks Pvt. Ltd."
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sup-cluster">City / Cluster</Label>
+                  <Input
+                    id="sup-cluster"
+                    required
+                    value={supCluster}
+                    onChange={(e) => setSupCluster(e.target.value)}
+                    placeholder="e.g. Pune, Maharashtra"
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sup-type">Type</Label>
+                    <select
+                      id="sup-type"
+                      className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+                      value={supType}
+                      onChange={(e) =>
+                        setSupType(
+                          e.target.value as
+                            | "direct_manufacturer"
+                            | "trading_company"
+                        )
+                      }
                     >
-                      {sup.supplier_type === "direct_manufacturer"
-                        ? "Manufacturer"
-                        : "Trading Co."}
-                    </Badge>
-                    <Badge
-                      variant="outline"
-                      className="border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700"
-                    >
-                      {gstBadge.replace(" (Demo)", "")}
-                    </Badge>
+                      <option value="direct_manufacturer">Manufacturer</option>
+                      <option value="trading_company">Trader</option>
+                    </select>
                   </div>
-                  <span className="text-xs font-medium text-zinc-600">
-                    MOQ {sup.stated_moq}
-                  </span>
-                </CardContent>
-              </Card>
-            );
-          })}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sup-lang">Language</Label>
+                    <select
+                      id="sup-lang"
+                      className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+                      value={supLang}
+                      onChange={(e) =>
+                        setSupLang(
+                          e.target.value as "hi" | "ta" | "gu" | "en"
+                        )
+                      }
+                    >
+                      <option value="hi">Hindi</option>
+                      <option value="ta">Tamil</option>
+                      <option value="gu">Gujarati</option>
+                      <option value="en">English</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sup-moq">MOQ</Label>
+                    <Input
+                      id="sup-moq"
+                      type="number"
+                      min={1}
+                      value={supMoq}
+                      onChange={(e) => setSupMoq(e.target.value)}
+                    />
+                  </div>
+                </div>
+                {addError && (
+                  <p className="text-xs text-rose-600">{addError}</p>
+                )}
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setAddOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={addingSupplier}>
+                    {addingSupplier ? "Adding..." : "Add Supplier"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
+
+        {suppliers.length === 0 ? (
+          <Card className="border-dashed border-zinc-300 bg-white shadow-2xs">
+            <CardContent className="flex flex-col items-center gap-2 p-8 text-center">
+              <p className="text-sm font-medium text-zinc-800">
+                No suppliers added to this {category} project yet
+              </p>
+              <p className="text-xs text-zinc-500">
+                Add a supplier above to start uploading PDF quotes or voice
+                notes.
+              </p>
+              <Button size="sm" onClick={() => setAddOpen(true)}>
+                <Plus className="size-3.5" />
+                Add Supplier
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-3">
+            {suppliers.map((sup) => {
+              const isSelected = activeSupplierId === sup.id;
+              const gstBadge =
+                sup.verification_badges.find(
+                  (b) => b.status === "verified_demo"
+                )?.label ?? "Buyer Added";
+              return (
+                <Card
+                  key={sup.id}
+                  onClick={() => setSelectedSupplierId(sup.id)}
+                  className={`cursor-pointer border-zinc-200 bg-white transition-all shadow-2xs ${
+                    isSelected
+                      ? "border-zinc-900 ring-1 ring-zinc-900"
+                      : "hover:border-zinc-300"
+                  }`}
+                >
+                  <CardHeader className="space-y-1.5 pb-2">
+                    <CardTitle className="text-sm font-semibold text-zinc-900">
+                      {sup.name}
+                    </CardTitle>
+                    <CardDescription className="text-xs text-zinc-500">
+                      {sup.cluster}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="outline"
+                        className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                      >
+                        {sup.supplier_type === "direct_manufacturer"
+                          ? "Manufacturer"
+                          : "Trading Co."}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700"
+                      >
+                        {gstBadge.replace(" (Demo)", "")}
+                      </Badge>
+                    </div>
+                    <span className="text-xs font-medium text-zinc-600">
+                      MOQ {sup.stated_moq}
+                    </span>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Upload & Uploaded Artifacts */}
@@ -279,8 +470,8 @@ export function SuppliersUploadsTab({
               Upload Quote or Voice Note
             </CardTitle>
             <CardDescription className="text-xs text-zinc-500">
-              PDFs, images, and Hindi/English voice notes are automatically
-              detected, screened, and extracted.
+              PDFs, images, and regional voice notes are automatically detected,
+              screened, and extracted against your spec.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -293,12 +484,17 @@ export function SuppliersUploadsTab({
                 className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
                 value={activeSupplierId}
                 onChange={(e) => setSelectedSupplierId(e.target.value)}
+                disabled={suppliers.length === 0}
               >
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                {suppliers.length === 0 ? (
+                  <option value="">Add a supplier first</option>
+                ) : (
+                  suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -313,7 +509,7 @@ export function SuppliersUploadsTab({
                   className="border-zinc-200"
                   value={textBody}
                   onChange={(e) => setTextBody(e.target.value)}
-                  placeholder="Paste supplier quote text in Hindi or English..."
+                  placeholder="Paste supplier quote text in Hindi, Tamil, Gujarati, or English..."
                 />
               </div>
             ) : (
@@ -385,6 +581,7 @@ export function SuppliersUploadsTab({
                 className="w-full"
                 onClick={() => void handleUpload()}
                 disabled={
+                  !activeSupplierId ||
                   uploading ||
                   loadingSample !== null ||
                   (textMode ? !textBody.trim() : !file)
@@ -392,16 +589,18 @@ export function SuppliersUploadsTab({
               >
                 {uploading ? "Analyzing..." : "Upload & Analyze"}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full border-zinc-200"
-                onClick={() => void handleLoadSampleDemoFiles()}
-                disabled={uploading || loadingSample !== null}
-              >
-                <Sparkles className="size-3.5" />
-                {loadingSample ?? "Load Sample Demo Files"}
-              </Button>
+              {hasApparelDemoSuppliers && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-zinc-200"
+                  onClick={() => void handleLoadSampleDemoFiles()}
+                  disabled={uploading || loadingSample !== null}
+                >
+                  <Sparkles className="size-3.5" />
+                  {loadingSample ?? "Load Sample Demo Files"}
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -419,8 +618,8 @@ export function SuppliersUploadsTab({
           <CardContent className="space-y-3">
             {supplierArtifacts.length === 0 ? (
               <div className="rounded-lg border border-dashed border-zinc-200 p-8 text-center text-xs text-zinc-500">
-                No quotes uploaded yet. Drop a supplier PDF/voice note or click{" "}
-                <strong>Load Sample Demo Files</strong>.
+                No quotes uploaded yet. Drop a supplier PDF, voice note, or text
+                message on the left.
               </div>
             ) : (
               supplierArtifacts.map((art) => {
@@ -428,6 +627,28 @@ export function SuppliersUploadsTab({
                   ? supplierMap.get(art.supplier_id)
                   : undefined;
                 const isFlagged = art.guardrail_status !== "safe";
+                const techMap =
+                  (art.extracted_fields?.technical_values as
+                    | Record<string, unknown>
+                    | undefined) ?? {};
+                const flatBadges: Array<[string, unknown]> = [];
+                for (const [k, v] of Object.entries(art.extracted_fields)) {
+                  if (
+                    k === "currency" ||
+                    k === "supplier_name" ||
+                    k === "technical_values" ||
+                    (k === "exclusions" && Array.isArray(v) && v.length === 0)
+                  ) {
+                    continue;
+                  }
+                  flatBadges.push([k, v]);
+                }
+                for (const [tk, tv] of Object.entries(techMap)) {
+                  if (!flatBadges.some(([k]) => k === tk)) {
+                    flatBadges.push([tk, tv]);
+                  }
+                }
+
                 return (
                   <div
                     key={art.id}
@@ -485,17 +706,8 @@ export function SuppliersUploadsTab({
 
                     {!isFlagged && (
                       <div className="flex flex-wrap gap-1.5">
-                        {Object.entries(art.extracted_fields).map(([k, v]) => {
-                          if (
-                            k === "currency" ||
-                            k === "supplier_name" ||
-                            (k === "exclusions" &&
-                              Array.isArray(v) &&
-                              v.length === 0)
-                          ) {
-                            return null;
-                          }
-                          const isMissing = v === MISSING_VALUE;
+                        {flatBadges.map(([k, v]) => {
+                          const isMissing = v === MISSING_VALUE || v === null;
                           return (
                             <Badge
                               key={k}
