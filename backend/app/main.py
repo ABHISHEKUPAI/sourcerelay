@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.sarvam_verify import router as sarvam_verify_router
 from app.core.config import get_settings
 from app.db.models import Project, Supplier
 from app.db.session import check_db_connection, get_db
@@ -40,6 +41,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(sarvam_verify_router)
 
 
 class HealthResponse(BaseModel):
