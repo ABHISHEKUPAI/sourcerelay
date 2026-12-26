@@ -3,9 +3,9 @@
 import { useState } from "react";
 import {
   CheckCircle2,
-  ClipboardList,
   Languages,
   Send,
+  TriangleAlert,
   Volume2,
   XCircle,
 } from "lucide-react";
@@ -22,21 +22,19 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  AuditEvent,
   ClarificationApproveResponse,
   ClarificationDraftResponse,
+  MISSING_VALUE,
   Supplier,
   SupplierComparisonReport,
   approveClarification,
   draftClarification,
-  getAuditAudioUrl,
 } from "@/lib/api";
 
 interface DecisionClarificationTabProps {
   projectId: string;
   suppliers: Supplier[];
   reports: SupplierComparisonReport[];
-  auditEvents: AuditEvent[];
   onUpdated: () => Promise<void>;
 }
 
@@ -44,7 +42,6 @@ export function DecisionClarificationTab({
   projectId,
   suppliers,
   reports,
-  auditEvents,
   onUpdated,
 }: DecisionClarificationTabProps) {
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
@@ -73,7 +70,9 @@ export function DecisionClarificationTab({
       setDraftState(res);
       setEditedEnglish(res.draft_english);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to draft clarification");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to draft clarification"
+      );
     } finally {
       setDrafting(false);
     }
@@ -95,7 +94,7 @@ export function DecisionClarificationTab({
       await onUpdated();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Failed to submit HITL decision"
+        err instanceof Error ? err.message : "Failed to submit decision"
       );
     } finally {
       setApproving(false);
@@ -103,206 +102,258 @@ export function DecisionClarificationTab({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      {/* Left: LangGraph HITL Clarification & Hindi Voice Synthesis */}
-      <div className="space-y-4 lg:col-span-7">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Languages className="size-4 text-primary" />
-              Human-in-the-Loop Clarification &amp; Hindi Voice Reply
-            </CardTitle>
-            <CardDescription>
-              LangGraph pauses at an explicit buyer approval gate before{" "}
-              <code className="font-mono text-xs">mayura:v1</code> translates to
-              Hindi and <code className="font-mono text-xs">bulbul:v4-flash</code>{" "}
-              synthesizes spoken audio.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="clarify-supplier">Supplier to Clarify</Label>
-                <select
-                  id="clarify-supplier"
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-                  value={activeSupplierId}
-                  onChange={(e) => setSelectedSupplierId(e.target.value)}
+    <div className="space-y-6">
+      {/* 1. Supplier Decision Summary */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-zinc-900">
+            Supplier Decision Summary
+          </h2>
+          <span className="text-xs text-zinc-500">
+            Select a supplier to prepare a clarification message
+          </span>
+        </div>
+
+        {reports.length === 0 ? (
+          <Card className="border-zinc-200 bg-white shadow-2xs">
+            <CardContent className="p-6 text-center text-xs text-zinc-500">
+              Upload supplier quotes first to review side-by-side decision
+              summaries.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-3">
+            {reports.map((rep) => {
+              const isSelected = activeSupplierId === rep.supplier_id;
+              const openRisks = rep.deviations.length;
+              return (
+                <Card
+                  key={rep.supplier_id}
+                  className={`border-zinc-200 bg-white shadow-2xs transition-all ${
+                    isSelected ? "border-zinc-900 ring-1 ring-zinc-900" : ""
+                  }`}
                 >
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="clarify-speaker">Bulbul Voice</Label>
-                <select
-                  id="clarify-speaker"
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-                  value={speaker}
-                  onChange={(e) => setSpeaker(e.target.value)}
-                >
-                  <option value="shubh_hi_customer">Shubh (Hindi)</option>
-                  <option value="ritu_hi_conversation">Ritu (Hindi)</option>
-                  <option value="aditya_hi_conversational">Aditya (Hindi)</option>
-                </select>
-              </div>
-            </div>
-
-            <Button
-              onClick={() => void handleDraft()}
-              disabled={drafting || !activeSupplierId}
-            >
-              <Send className="size-4" />
-              {drafting
-                ? "Running LangGraph -> Sarvam 105B..."
-                : "Draft Clarification (HITL Pause)"}
-            </Button>
-
-            {errorMsg && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {errorMsg}
-              </div>
-            )}
-
-            {draftState && (
-              <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50/50 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant="secondary" className="bg-amber-200 text-amber-950">
-                    LangGraph Paused · Awaiting Buyer Approval
-                  </Badge>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {draftState.thread_id}
-                  </span>
-                </div>
-
-                <div className="rounded bg-background p-2.5 text-xs text-muted-foreground">
-                  <strong>Deterministic Deviation Summary:</strong>{" "}
-                  {draftState.explanation_summary}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="edited-english">
-                    Review &amp; Edit English Message Before Hindi Translation
-                  </Label>
-                  <Textarea
-                    id="edited-english"
-                    rows={5}
-                    value={editedEnglish}
-                    onChange={(e) => setEditedEnglish(e.target.value)}
-                  />
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    onClick={() => void handleDecision(true)}
-                    disabled={approving || !editedEnglish.trim()}
-                  >
-                    <CheckCircle2 className="size-4" />
-                    {approving
-                      ? "Translating & Synthesizing Hindi Audio..."
-                      : "Approve & Generate Hindi Voice Clarification"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => void handleDecision(false)}
-                    disabled={approving}
-                  >
-                    <XCircle className="size-4" />
-                    Reject Draft
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {approvalResult && (
-              <div className="space-y-3 rounded-lg border border-emerald-300 bg-emerald-50/60 p-4">
-                <div className="flex items-center gap-2">
-                  <Badge variant="default">
-                    {approvalResult.approved
-                      ? "Buyer Approved & Synthesized"
-                      : "Draft Rejected"}
-                  </Badge>
-                </div>
-                {approvalResult.hindi_text && (
-                  <div className="space-y-1 rounded bg-background p-3 text-sm">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Hindi Translation (Mayura v1)
-                    </p>
-                    <p>{approvalResult.hindi_text}</p>
-                  </div>
-                )}
-                {approvalResult.audio_base64 && approvalResult.audio_mime_type && (
-                  <div className="space-y-1.5 rounded bg-background p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <Volume2 className="size-3.5 text-primary" />
-                      Spoken Hindi Reply (Bulbul v4-flash)
-                    </p>
-                    <audio
-                      controls
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge
+                        variant="outline"
+                        className={
+                          rep.technical_status === "compliant"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : rep.technical_status === "non_compliant"
+                              ? "border-rose-200 bg-rose-50 text-rose-700"
+                              : "border-amber-200 bg-amber-50 text-amber-800"
+                        }
+                      >
+                        {rep.technical_status === "compliant" && (
+                          <CheckCircle2 className="mr-1 size-3" />
+                        )}
+                        {rep.technical_status === "non_compliant" && (
+                          <XCircle className="mr-1 size-3" />
+                        )}
+                        {rep.technical_status === "incomplete" && (
+                          <TriangleAlert className="mr-1 size-3" />
+                        )}
+                        {rep.technical_status === "compliant"
+                          ? "Compliant"
+                          : rep.technical_status === "non_compliant"
+                            ? "Mismatch"
+                            : "Incomplete"}
+                      </Badge>
+                      <span className="font-mono text-sm font-semibold text-zinc-900">
+                        {rep.commercial_summary.unit_price_usd === MISSING_VALUE
+                          ? "Price missing"
+                          : `$${Number(rep.commercial_summary.unit_price_usd).toFixed(2)}`}
+                      </span>
+                    </div>
+                    <CardTitle className="pt-1 text-sm font-semibold text-zinc-900">
+                      {rep.supplier_name}
+                    </CardTitle>
+                    <CardDescription className="text-xs text-zinc-500">
+                      {openRisks === 0
+                        ? "0 open risks"
+                        : `${openRisks} open risk(s) · ${rep.evidence_summary.fields_missing_count} missing`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-1">
+                    <Button
+                      size="sm"
+                      variant={isSelected ? "default" : "outline"}
                       className="w-full"
-                      src={`data:${approvalResult.audio_mime_type};base64,${approvalResult.audio_base64}`}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                      onClick={() => setSelectedSupplierId(rep.supplier_id)}
+                    >
+                      {isSelected ? "Selected" : "Select Supplier"}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Right: Immutable Audit Log */}
-      <Card className="lg:col-span-5">
+      {/* 2. Multilingual Clarification Card */}
+      <Card className="border-zinc-200 bg-white shadow-2xs">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ClipboardList className="size-4 text-primary" />
-            Immutable Audit Trace ({auditEvents.length})
+          <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
+            <Languages className="size-4 text-zinc-700" />
+            Multilingual Clarification
           </CardTitle>
-          <CardDescription>
-            Append-only log of spec versions, Sarvam AI extractions, Prism
-            quarantines, deterministic checks, and HITL approvals.
+          <CardDescription className="text-xs text-zinc-500">
+            Draft a clarification from open quote mismatches, review the English
+            message, and generate spoken Hindi audio for your supplier.
           </CardDescription>
         </CardHeader>
-        <CardContent className="max-h-[540px] space-y-2.5 overflow-y-auto">
-          {[...auditEvents].reverse().map((ev) => {
-            const hindiText =
-              typeof ev.payload?.hindi_text === "string"
-                ? ev.payload.hindi_text
-                : null;
-            const hasAudio =
-              ev.event_type === "clarification_approved_and_synthesized" &&
-              typeof ev.payload?.audio_storage_path === "string";
-            return (
-              <div key={ev.id} className="space-y-1.5 rounded-lg border p-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    {ev.event_type}
-                  </Badge>
-                  <span className="text-[11px] text-muted-foreground">
-                    {ev.actor}
-                  </span>
+        <CardContent className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="clarify-supplier" className="text-xs text-zinc-700">
+                Supplier
+              </Label>
+              <select
+                id="clarify-supplier"
+                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                value={activeSupplierId}
+                onChange={(e) => setSelectedSupplierId(e.target.value)}
+              >
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="clarify-speaker" className="text-xs text-zinc-700">
+                Hindi Voice
+              </Label>
+              <select
+                id="clarify-speaker"
+                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                value={speaker}
+                onChange={(e) => setSpeaker(e.target.value)}
+              >
+                <option value="shubh_hi_customer">Shubh (Hindi)</option>
+                <option value="ritu_hi_conversation">Ritu (Hindi)</option>
+                <option value="aditya_hi_conversational">Aditya (Hindi)</option>
+              </select>
+            </div>
+          </div>
+
+          <Button
+            onClick={() => void handleDraft()}
+            disabled={drafting || !activeSupplierId}
+          >
+            <Send className="size-3.5" />
+            {drafting ? "Preparing Draft..." : "Draft Clarification"}
+          </Button>
+
+          {errorMsg && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              {errorMsg}
+            </div>
+          )}
+
+          {draftState && (
+            <div className="space-y-4 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge
+                  variant="outline"
+                  className="border-amber-200 bg-amber-50 text-amber-800"
+                >
+                  Awaiting Buyer Review
+                </Badge>
+              </div>
+
+              {draftState.explanation_summary && (
+                <p className="rounded-lg border border-zinc-200 bg-white p-3 text-xs text-zinc-600">
+                  <strong className="text-zinc-900">Summary of Issues: </strong>
+                  {draftState.explanation_summary}
+                </p>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="edited-english" className="text-xs text-zinc-700">
+                  English Clarification Draft (Editable)
+                </Label>
+                <Textarea
+                  id="edited-english"
+                  rows={4}
+                  className="border-zinc-200 bg-white text-sm"
+                  value={editedEnglish}
+                  onChange={(e) => setEditedEnglish(e.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => void handleDecision(true)}
+                  disabled={approving || !editedEnglish.trim()}
+                >
+                  <CheckCircle2 className="size-4" />
+                  {approving
+                    ? "Generating Hindi Voice..."
+                    : "Approve & Generate Hindi Voice"}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="border-zinc-200"
+                  onClick={() => void handleDecision(false)}
+                  disabled={approving}
+                >
+                  Discard Draft
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {approvalResult && (
+            <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+              <Badge
+                variant="outline"
+                className="border-emerald-200 bg-emerald-100 text-emerald-800"
+              >
+                {approvalResult.approved
+                  ? "Approved & Synthesized"
+                  : "Draft Discarded"}
+              </Badge>
+
+              {approvalResult.approved && (
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-1 rounded-lg border border-zinc-200 bg-white p-3.5 text-sm">
+                    <p className="text-xs font-medium text-zinc-500">
+                      Approved English Message
+                    </p>
+                    <p className="text-zinc-800">
+                      {approvalResult.final_english}
+                    </p>
+                  </div>
+                  {approvalResult.hindi_text && (
+                    <div className="space-y-1 rounded-lg border border-zinc-200 bg-white p-3.5 text-sm">
+                      <p className="text-xs font-medium text-zinc-500">
+                        Hindi Translation
+                      </p>
+                      <p className="text-zinc-800">{approvalResult.hindi_text}</p>
+                    </div>
+                  )}
                 </div>
-                <p className="text-sm leading-snug">{ev.summary}</p>
-                {hindiText && (
-                  <p className="rounded bg-muted/40 p-2 text-xs">
-                    {hindiText}
+              )}
+
+              {approvalResult.audio_base64 && approvalResult.audio_mime_type && (
+                <div className="space-y-2 rounded-lg border border-zinc-200 bg-white p-3.5">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-700">
+                    <Volume2 className="size-3.5 text-zinc-700" />
+                    Spoken Hindi Clarification
                   </p>
-                )}
-                {hasAudio && (
                   <audio
                     controls
-                    className="h-8 w-full"
-                    src={getAuditAudioUrl(projectId, ev.id)}
+                    className="w-full"
+                    src={`data:${approvalResult.audio_mime_type};base64,${approvalResult.audio_base64}`}
                   />
-                )}
-                <p className="text-[11px] text-muted-foreground">
-                  {new Date(ev.created_at).toLocaleString()}
-                </p>
-              </div>
-            );
-          })}
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

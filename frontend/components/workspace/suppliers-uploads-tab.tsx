@@ -3,13 +3,11 @@
 import { useCallback, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
-  Building2,
   FileText,
-  Info,
   Mic,
   ShieldAlert,
   ShieldCheck,
-  Store,
+  Sparkles,
   Upload,
 } from "lucide-react";
 
@@ -22,7 +20,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -31,6 +28,7 @@ import {
   Supplier,
   uploadSupplierArtifact,
 } from "@/lib/api";
+import { formatFieldValue, humanizeField } from "@/lib/labels";
 
 interface SuppliersUploadsTabProps {
   projectId: string;
@@ -38,6 +36,20 @@ interface SuppliersUploadsTabProps {
   artifacts: Artifact[];
   onUpdated: () => Promise<void>;
   onSelectCitation?: (artifact: Artifact) => void;
+}
+
+type DetectedArtifactType =
+  | "quotation_pdf"
+  | "quotation_image"
+  | "voice_note"
+  | "text_message";
+
+function detectArtifactType(file: File): DetectedArtifactType {
+  const lower = file.name.toLowerCase();
+  if (/\.(wav|mp3|ogg|m4a|webm)$/.test(lower)) return "voice_note";
+  if (lower.endsWith(".pdf")) return "quotation_pdf";
+  if (/\.(png|jpg|jpeg|webp)$/.test(lower)) return "quotation_image";
+  return "text_message";
 }
 
 export function SuppliersUploadsTab({
@@ -50,14 +62,11 @@ export function SuppliersUploadsTab({
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
     suppliers[0]?.id ?? ""
   );
-  const [artifactType, setArtifactType] = useState<
-    "quotation_pdf" | "quotation_image" | "voice_note" | "text_message"
-  >("quotation_pdf");
-  const [sourceLanguage, setSourceLanguage] = useState<string>("unknown");
-  const [textBody, setTextBody] = useState<string>("");
-  const [filenameOverride, setFilenameOverride] = useState<string>("");
   const [file, setFile] = useState<File | null>(null);
+  const [textMode, setTextMode] = useState<boolean>(false);
+  const [textBody, setTextBody] = useState<string>("");
   const [uploading, setUploading] = useState(false);
+  const [loadingSample, setLoadingSample] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -65,19 +74,7 @@ export function SuppliersUploadsTab({
     const picked = accepted[0];
     if (!picked) return;
     setFile(picked);
-    const lower = picked.name.toLowerCase();
-    if (/\.(wav|mp3|ogg|m4a|webm)$/.test(lower)) {
-      setArtifactType("voice_note");
-      setSourceLanguage("hi-IN");
-    } else if (lower.endsWith(".pdf")) {
-      setArtifactType("quotation_pdf");
-      setSourceLanguage("en-IN");
-    } else if (/\.(png|jpg|jpeg|webp)$/.test(lower)) {
-      setArtifactType("quotation_image");
-      setSourceLanguage("en-IN");
-    } else {
-      setArtifactType("text_message");
-    }
+    setTextMode(false);
   }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -99,21 +96,26 @@ export function SuppliersUploadsTab({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
+      const detectedType: DetectedArtifactType = textMode
+        ? "text_message"
+        : file
+          ? detectArtifactType(file)
+          : "quotation_pdf";
+
       const artifact = await uploadSupplierArtifact(projectId, {
         supplierId: activeSupplierId,
-        artifactType,
-        sourceLanguage,
-        textBody: artifactType === "text_message" ? textBody : undefined,
-        filename: filenameOverride || undefined,
-        file,
+        artifactType: detectedType,
+        sourceLanguage: detectedType === "voice_note" ? "hi-IN" : "unknown",
+        textBody: textMode ? textBody : undefined,
+        filename: textMode ? "supplier_message.txt" : undefined,
+        file: textMode ? null : file,
       });
       setFile(null);
       setTextBody("");
-      setFilenameOverride("");
       setSuccessMsg(
         artifact.guardrail_status === "flagged_injection"
-          ? `Quarantined "${artifact.filename}": sarvam-prism flagged prompt injection.`
-          : `Ingested "${artifact.filename}" (${artifact.guardrail_status}) and updated compliance matrix.`
+          ? `Blocked "${artifact.filename}" — hidden prompt instructions detected.`
+          : `Analyzed "${artifact.filename}" and updated quote comparison.`
       );
       await onUpdated();
     } catch (err) {
@@ -123,217 +125,235 @@ export function SuppliersUploadsTab({
     }
   };
 
+  const handleLoadSampleDemoFiles = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const kaveri = suppliers.find((s) => s.slug === "kaveri-knitwear-mills");
+    const deccan = suppliers.find((s) => s.slug === "deccan-apparel-sourcing");
+    const noyyal = suppliers.find((s) => s.slug === "noyyal-cotton-exports");
+
+    const samplePlan: Array<{
+      supplier: Supplier | undefined;
+      path: string;
+      filename: string;
+      mime: string;
+      type: DetectedArtifactType;
+      lang: string;
+    }> = [
+      {
+        supplier: kaveri,
+        path: "/demo_fixtures/kaveri_knitwear_compliant_quote.pdf",
+        filename: "kaveri_knitwear_compliant_quote.pdf",
+        mime: "application/pdf",
+        type: "quotation_pdf",
+        lang: "en-IN",
+      },
+      {
+        supplier: deccan,
+        path: "/demo_fixtures/deccan_apparel_200gsm_trap_quote.pdf",
+        filename: "deccan_apparel_200gsm_trap_quote.pdf",
+        mime: "application/pdf",
+        type: "quotation_pdf",
+        lang: "en-IN",
+      },
+      {
+        supplier: noyyal,
+        path: "/demo_fixtures/noyyal_cotton_hindi_voice_note.wav",
+        filename: "noyyal_cotton_hindi_voice_note.wav",
+        mime: "audio/wav",
+        type: "voice_note",
+        lang: "hi-IN",
+      },
+    ];
+
+    const existingNames = new Set(artifacts.map((a) => a.filename));
+    let uploadedCount = 0;
+
+    try {
+      for (const item of samplePlan) {
+        if (!item.supplier || existingNames.has(item.filename)) {
+          continue;
+        }
+        setLoadingSample(`Uploading ${item.filename}…`);
+        const res = await fetch(item.path);
+        if (!res.ok) {
+          throw new Error(`Could not load sample file ${item.filename}`);
+        }
+        const blob = await res.blob();
+        const sampleFile = new File([blob], item.filename, {
+          type: item.mime,
+        });
+        await uploadSupplierArtifact(projectId, {
+          supplierId: item.supplier.id,
+          artifactType: item.type,
+          sourceLanguage: item.lang,
+          file: sampleFile,
+        });
+        uploadedCount += 1;
+      }
+
+      setSuccessMsg(
+        uploadedCount > 0
+          ? `Loaded and analyzed ${uploadedCount} sample supplier file(s).`
+          : "All sample demo files are already uploaded for this project."
+      );
+      await onUpdated();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to load sample files"
+      );
+    } finally {
+      setLoadingSample(null);
+    }
+  };
+
   const supplierMap = new Map(suppliers.map((s) => [s.id, s]));
   const supplierArtifacts = artifacts.filter((a) => a.supplier_id !== null);
+  const detectedPreview = file ? detectArtifactType(file) : null;
 
   return (
     <div className="space-y-6">
-      {/* Explicit Demo Dataset Banner */}
-      <div className="flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 text-sm text-blue-950">
-        <Info className="mt-0.5 size-4 shrink-0 text-blue-700" />
-        <div>
-          <p className="font-medium">
-            Curated Tiruppur Demonstration Supplier Directory
-          </p>
-          <p className="text-xs text-blue-900/80">
-            Profiles and verification badges below are demonstration dataset
-            records (never live government or physical factory audits).
-          </p>
+      {/* Subtle 1-line demo caption + 3 Decluttered Supplier Cards */}
+      <div className="space-y-3">
+        <p className="text-xs text-zinc-500">
+          Curated Tiruppur demo suppliers · Select a supplier to upload a quote
+        </p>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {suppliers.map((sup) => {
+            const isSelected = activeSupplierId === sup.id;
+            const gstBadge =
+              sup.verification_badges.find((b) => b.status === "verified_demo")
+                ?.label ?? "GST Verified";
+            return (
+              <Card
+                key={sup.id}
+                onClick={() => setSelectedSupplierId(sup.id)}
+                className={`cursor-pointer border-zinc-200 bg-white transition-all shadow-2xs ${
+                  isSelected
+                    ? "border-zinc-900 ring-1 ring-zinc-900"
+                    : "hover:border-zinc-300"
+                }`}
+              >
+                <CardHeader className="space-y-1.5 pb-2">
+                  <CardTitle className="text-sm font-semibold text-zinc-900">
+                    {sup.name}
+                  </CardTitle>
+                  <CardDescription className="text-xs text-zinc-500">
+                    {sup.cluster}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                    >
+                      {sup.supplier_type === "direct_manufacturer"
+                        ? "Manufacturer"
+                        : "Trading Co."}
+                    </Badge>
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700"
+                    >
+                      {gstBadge.replace(" (Demo)", "")}
+                    </Badge>
+                  </div>
+                  <span className="text-xs font-medium text-zinc-600">
+                    MOQ {sup.stated_moq}
+                  </span>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       </div>
 
-      {/* 3 Curated Tiruppur Suppliers */}
-      <div className="grid gap-4 md:grid-cols-3">
-        {suppliers.map((sup) => {
-          const isSelected = activeSupplierId === sup.id;
-          return (
-            <Card
-              key={sup.id}
-              onClick={() => setSelectedSupplierId(sup.id)}
-              className={`cursor-pointer transition-all ${
-                isSelected
-                  ? "border-primary ring-2 ring-primary/20"
-                  : "hover:border-primary/40"
-              }`}
-            >
-              <CardHeader className="space-y-2 pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge
-                    variant={
-                      sup.supplier_type === "direct_manufacturer"
-                        ? "default"
-                        : "secondary"
-                    }
-                    className="gap-1"
-                  >
-                    {sup.supplier_type === "direct_manufacturer" ? (
-                      <Building2 className="size-3" />
-                    ) : (
-                      <Store className="size-3" />
-                    )}
-                    {sup.supplier_type === "direct_manufacturer"
-                      ? "Direct Manufacturer"
-                      : "Trading Company"}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    MOQ {sup.stated_moq}
-                  </span>
-                </div>
-                <CardTitle className="text-base">{sup.name}</CardTitle>
-                <CardDescription className="text-xs">
-                  {sup.cluster}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {sup.verification_badges.map((b) => (
-                    <Badge
-                      key={b.label}
-                      variant="outline"
-                      className={`text-[11px] ${
-                        b.status === "verified_demo"
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                          : b.status === "pending_demo"
-                            ? "border-amber-300 bg-amber-50 text-amber-900"
-                            : "border-zinc-300 bg-zinc-100 text-zinc-800"
-                      }`}
-                    >
-                      {b.label}
-                    </Badge>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {sup.specialties.join(" · ")}
-                </p>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* Upload & Artifact Feed */}
+      {/* Upload & Uploaded Artifacts */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
+        <Card className="h-fit border-zinc-200 bg-white shadow-2xs lg:col-span-5">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Upload className="size-4 text-primary" />
-              Upload Supplier Quote or Voice Note
+            <CardTitle className="text-base font-semibold text-zinc-900">
+              Upload Quote or Voice Note
             </CardTitle>
-            <CardDescription>
-              Files run through <code className="font-mono text-xs">sarvam-prism</code>{" "}
-              guardrail before <code className="font-mono text-xs">sarvam-vision-v1</code>{" "}
-              / <code className="font-mono text-xs">saaras:v4</code> extraction.
+            <CardDescription className="text-xs text-zinc-500">
+              PDFs, images, and Hindi/English voice notes are automatically
+              detected, screened, and extracted.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="upload-supplier">Target Supplier</Label>
+              <Label htmlFor="upload-supplier" className="text-xs text-zinc-700">
+                Supplier
+              </Label>
               <select
                 id="upload-supplier"
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
                 value={activeSupplierId}
                 onChange={(e) => setSelectedSupplierId(e.target.value)}
               >
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.supplier_type.replace("_", " ")})
+                    {s.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="upload-type">Artifact Type</Label>
-                <select
-                  id="upload-type"
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-                  value={artifactType}
-                  onChange={(e) =>
-                    setArtifactType(
-                      e.target.value as
-                        | "quotation_pdf"
-                        | "quotation_image"
-                        | "voice_note"
-                        | "text_message"
-                    )
-                  }
-                >
-                  <option value="quotation_pdf">Quotation PDF</option>
-                  <option value="quotation_image">Quotation Image</option>
-                  <option value="voice_note">Hindi/Hinglish Voice Note</option>
-                  <option value="text_message">Supplier Message / Email</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="upload-lang">Source Language</Label>
-                <select
-                  id="upload-lang"
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-                  value={sourceLanguage}
-                  onChange={(e) => setSourceLanguage(e.target.value)}
-                >
-                  <option value="unknown">Auto-detect</option>
-                  <option value="hi-IN">Hindi (hi-IN)</option>
-                  <option value="en-IN">English (en-IN)</option>
-                  <option value="ta-IN">Tamil (ta-IN)</option>
-                </select>
-              </div>
-            </div>
-
-            {artifactType === "text_message" ? (
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="msg-filename">Message Label</Label>
-                  <Input
-                    id="msg-filename"
-                    value={filenameOverride}
-                    onChange={(e) => setFilenameOverride(e.target.value)}
-                    placeholder="whatsapp_update.txt"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="msg-body">Supplier Message (Hindi / English)</Label>
-                  <Textarea
-                    id="msg-body"
-                    rows={4}
-                    value={textBody}
-                    onChange={(e) => setTextBody(e.target.value)}
-                    placeholder="Paste supplier WhatsApp/email quote or prompt-injection test..."
-                  />
-                </div>
+            {textMode ? (
+              <div className="space-y-2">
+                <Label htmlFor="msg-body" className="text-xs text-zinc-700">
+                  Supplier Message
+                </Label>
+                <Textarea
+                  id="msg-body"
+                  rows={4}
+                  className="border-zinc-200"
+                  value={textBody}
+                  onChange={(e) => setTextBody(e.target.value)}
+                  placeholder="Paste supplier quote text in Hindi or English..."
+                />
               </div>
             ) : (
               <div
                 {...getRootProps()}
-                className={`cursor-pointer rounded-lg border-2 border-dashed p-5 text-center transition-colors ${
+                className={`cursor-pointer rounded-lg border border-dashed p-5 text-center transition-colors ${
                   isDragActive
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-primary/50"
+                    ? "border-zinc-900 bg-zinc-50"
+                    : "border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50/50"
                 }`}
               >
                 <input {...getInputProps()} />
                 <div className="flex flex-col items-center gap-1.5">
                   {file ? (
                     <>
-                      {artifactType === "voice_note" ? (
-                        <Mic className="size-5 text-primary" />
+                      {detectedPreview === "voice_note" ? (
+                        <Mic className="size-4 text-zinc-700" />
                       ) : (
-                        <FileText className="size-5 text-primary" />
+                        <FileText className="size-4 text-zinc-700" />
                       )}
-                      <p className="text-sm font-medium">{file.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {(file.size / 1024).toFixed(1)} KB · Click or drop to replace
+                      <p className="text-xs font-medium text-zinc-900">
+                        {file.name}
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        {detectedPreview === "voice_note"
+                          ? "Voice note detected"
+                          : detectedPreview === "quotation_image"
+                            ? "Image quote detected"
+                            : "PDF quote detected"}{" "}
+                        · {(file.size / 1024).toFixed(1)} KB
                       </p>
                     </>
                   ) : (
                     <>
-                      <Upload className="size-5 text-muted-foreground" />
-                      <p className="text-sm font-medium">
-                        Drop supplier PDF, image, or audio file here
+                      <Upload className="size-4 text-zinc-400" />
+                      <p className="text-xs font-medium text-zinc-700">
+                        Drop PDF, image, or audio file here
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        Multipart upload directly to FastAPI
+                      <p className="text-[11px] text-zinc-400">
+                        Auto-detects PDF/Image vs. Audio
                       </p>
                     </>
                   )}
@@ -341,47 +361,67 @@ export function SuppliersUploadsTab({
               </div>
             )}
 
+            <button
+              type="button"
+              onClick={() => setTextMode((prev) => !prev)}
+              className="text-xs font-medium text-zinc-500 underline-offset-4 hover:text-zinc-900 hover:underline"
+            >
+              {textMode ? "Upload a file instead" : "Or paste a text message"}
+            </button>
+
             {successMsg && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
                 {successMsg}
               </div>
             )}
             {errorMsg && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                 {errorMsg}
               </div>
             )}
 
-            <Button
-              className="w-full"
-              onClick={() => void handleUpload()}
-              disabled={
-                uploading ||
-                (artifactType === "text_message" ? !textBody.trim() : !file)
-              }
-            >
-              {uploading ? "Ingesting via Sarvam AI..." : "Upload & Analyze"}
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button
+                className="w-full"
+                onClick={() => void handleUpload()}
+                disabled={
+                  uploading ||
+                  loadingSample !== null ||
+                  (textMode ? !textBody.trim() : !file)
+                }
+              >
+                {uploading ? "Analyzing..." : "Upload & Analyze"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full border-zinc-200"
+                onClick={() => void handleLoadSampleDemoFiles()}
+                disabled={uploading || loadingSample !== null}
+              >
+                <Sparkles className="size-3.5" />
+                {loadingSample ?? "Load Sample Demo Files"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
-        {/* Ingested Artifacts List */}
-        <Card className="lg:col-span-7">
+        {/* Clean Uploaded Quotes Feed */}
+        <Card className="border-zinc-200 bg-white shadow-2xs lg:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base">
-              Ingested Supplier Artifacts ({supplierArtifacts.length})
+            <CardTitle className="text-base font-semibold text-zinc-900">
+              Uploaded Quotes &amp; Notes ({supplierArtifacts.length})
             </CardTitle>
-            <CardDescription>
-              Original transcripts/OCR are preserved alongside English
-              translations and extracted evidence fields.
+            <CardDescription className="text-xs text-zinc-500">
+              Extracted terms and translated messages linked to original files.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {supplierArtifacts.length === 0 ? (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No supplier artifacts uploaded yet. Select a supplier and upload a
-                quotation PDF or Hindi voice note to populate the evidence matrix.
-              </p>
+              <div className="rounded-lg border border-dashed border-zinc-200 p-8 text-center text-xs text-zinc-500">
+                No quotes uploaded yet. Drop a supplier PDF/voice note or click{" "}
+                <strong>Load Sample Demo Files</strong>.
+              </div>
             ) : (
               supplierArtifacts.map((art) => {
                 const supplier = art.supplier_id
@@ -392,79 +432,81 @@ export function SuppliersUploadsTab({
                   <div
                     key={art.id}
                     className={`space-y-2.5 rounded-lg border p-3.5 ${
-                      isFlagged ? "border-destructive/50 bg-destructive/5" : ""
+                      isFlagged
+                        ? "border-rose-200 bg-rose-50/40"
+                        : "border-zinc-200 bg-white"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-medium">{art.filename}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {supplier?.name ?? "Unknown Supplier"} · {art.artifact_type}
+                        <p className="text-sm font-medium text-zinc-900">
+                          {art.filename}
+                        </p>
+                        <p className="text-xs text-zinc-500">
+                          {supplier?.name ?? "Supplier"}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge
-                          variant={isFlagged ? "destructive" : "default"}
-                          className="gap-1"
+                          variant="outline"
+                          className={
+                            isFlagged
+                              ? "gap-1 border-rose-200 bg-rose-50 text-rose-700"
+                              : "gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
+                          }
                         >
                           {isFlagged ? (
                             <ShieldAlert className="size-3" />
                           ) : (
                             <ShieldCheck className="size-3" />
                           )}
-                          {isFlagged
-                            ? "Quarantined (Prompt Injection)"
-                            : "Prism Verified Safe"}
+                          {isFlagged ? "Blocked" : "Verified Safe"}
                         </Badge>
                         {onSelectCitation && (
                           <Button
                             size="xs"
                             variant="outline"
+                            className="border-zinc-200"
                             onClick={() => onSelectCitation(art)}
                           >
-                            Inspect Evidence
+                            View Evidence
                           </Button>
                         )}
                       </div>
                     </div>
 
-                    {art.raw_text && (
-                      <div className="rounded bg-muted/40 p-2 text-xs">
-                        <span className="font-medium text-muted-foreground">
-                          Source ({art.source_language ?? "auto"}):{" "}
-                        </span>
-                        {art.raw_text.slice(0, 260)}
-                        {art.raw_text.length > 260 ? "…" : ""}
-                      </div>
-                    )}
-
                     {art.translated_text &&
                       art.translated_text !== art.raw_text && (
-                        <div className="rounded bg-muted/20 p-2 text-xs">
-                          <span className="font-medium text-muted-foreground">
-                            English (Mayura v1):{" "}
-                          </span>
-                          {art.translated_text.slice(0, 260)}
-                          {art.translated_text.length > 260 ? "…" : ""}
-                        </div>
+                        <p className="rounded-md bg-zinc-50 px-2.5 py-2 text-xs text-zinc-700">
+                          {art.translated_text.slice(0, 220)}
+                          {art.translated_text.length > 220 ? "…" : ""}
+                        </p>
                       )}
 
                     {!isFlagged && (
                       <div className="flex flex-wrap gap-1.5">
                         {Object.entries(art.extracted_fields).map(([k, v]) => {
-                          if (k === "exclusions" && Array.isArray(v) && v.length === 0) {
+                          if (
+                            k === "currency" ||
+                            k === "supplier_name" ||
+                            (k === "exclusions" &&
+                              Array.isArray(v) &&
+                              v.length === 0)
+                          ) {
                             return null;
                           }
                           const isMissing = v === MISSING_VALUE;
                           return (
                             <Badge
                               key={k}
-                              variant={isMissing ? "outline" : "secondary"}
-                              className={`font-mono text-[11px] ${
-                                isMissing ? "border-amber-300 text-amber-800" : ""
+                              variant="outline"
+                              className={`text-[11px] font-normal ${
+                                isMissing
+                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                  : "border-zinc-200 bg-zinc-50 text-zinc-700"
                               }`}
                             >
-                              {k}: {Array.isArray(v) ? v.join("; ") : String(v)}
+                              {humanizeField(k)}: {formatFieldValue(k, v)}
                             </Badge>
                           );
                         })}

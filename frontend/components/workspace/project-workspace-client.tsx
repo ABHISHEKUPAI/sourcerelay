@@ -5,17 +5,19 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Bot,
-  ClipboardCheck,
-  FileStack,
-  GitCompare,
-  Languages,
+  ChevronDown,
   MapPin,
-  RefreshCw,
-  ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 
+import { SarvamNavbarBadge } from "@/components/sarvam-navbar-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DecisionClarificationTab } from "@/components/workspace/decision-clarification-tab";
 import { EvidenceAssistantDrawer } from "@/components/workspace/evidence-assistant-drawer";
@@ -46,11 +48,16 @@ export function ProjectWorkspaceClient({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>("spec");
+
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [drawerMode, setDrawerMode] = useState<"evidence" | "assistant">("assistant");
+  const [drawerMode, setDrawerMode] = useState<
+    "evidence" | "assistant" | "activity"
+  >("assistant");
   const [selectedCitation, setSelectedCitation] =
     useState<EvidenceReference | null>(null);
-  const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
+  const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(
+    null
+  );
 
   const reloadWorkspace = useCallback(async () => {
     try {
@@ -65,7 +72,7 @@ export function ProjectWorkspaceClient({
       setError(null);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to load project workspace"
+        err instanceof Error ? err.message : "Failed to load workspace"
       );
     } finally {
       setLoading(false);
@@ -89,9 +96,7 @@ export function ProjectWorkspaceClient({
       .catch((err: unknown) => {
         if (!active) return;
         setError(
-          err instanceof Error
-            ? err.message
-            : "Failed to load project workspace"
+          err instanceof Error ? err.message : "Failed to load workspace"
         );
       })
       .finally(() => {
@@ -105,24 +110,22 @@ export function ProjectWorkspaceClient({
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-7xl items-center justify-center px-6">
-        <p className="text-sm text-muted-foreground">
-          Loading SourceRelay workspace…
-        </p>
+      <main className="mx-auto flex min-h-screen max-w-6xl items-center justify-center px-6">
+        <p className="text-sm text-zinc-500">Loading workspace…</p>
       </main>
     );
   }
 
   if (error || !project) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-base font-medium text-destructive">
+      <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-sm font-medium text-rose-600">
           {error ?? "Project not found"}
         </p>
         <Link href="/">
-          <Button variant="outline">
+          <Button variant="outline" size="sm">
             <ArrowLeft className="size-4" />
-            Back to Overview
+            Back to Projects
           </Button>
         </Link>
       </main>
@@ -133,39 +136,100 @@ export function ProjectWorkspaceClient({
     project.specs.find((s) => s.version === project.active_spec_version) ??
     project.specs[project.specs.length - 1];
 
+  const missingCount = activeSpec?.missing_fields.length ?? 0;
+  const quarantinedCount = project.artifacts.filter(
+    (a) => a.guardrail_status !== "safe"
+  ).length;
+
   return (
-    <div className="min-h-screen bg-muted/20">
-      {/* Top Workspace Header */}
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+    <div className="min-h-screen bg-zinc-50/70">
+      {/* Minimal Workspace Header */}
+      <header className="border-b border-zinc-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
               <Link
                 href="/"
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900"
               >
                 <ArrowLeft className="size-3.5" />
                 Projects
               </Link>
-              <span className="text-muted-foreground">/</span>
-              <Badge variant="outline" className="gap-1 text-xs">
-                <ShieldCheck className="size-3 text-primary" />
-                Sarvam AI Powered
-              </Badge>
-              <Badge variant="default">Spec v{project.active_spec_version}</Badge>
-              {activeSpec && activeSpec.missing_fields.length > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="bg-amber-100 text-amber-900"
+              <span className="text-zinc-300">/</span>
+
+              {/* Spec Version Dropdown Popover */}
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100"
+                    />
+                  }
                 >
-                  {activeSpec.missing_fields.length} Missing Spec Fields
+                  Spec v{project.active_spec_version}
+                  <ChevronDown className="size-3 text-zinc-500" />
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-72 p-3">
+                  <p className="mb-2 text-xs font-semibold text-zinc-900">
+                    Specification Versions
+                  </p>
+                  <div className="space-y-1.5">
+                    {[...project.specs].reverse().map((spec) => (
+                      <div
+                        key={spec.id}
+                        className="flex items-center justify-between rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-zinc-900">
+                            v{spec.version}
+                          </span>
+                          <span className="text-zinc-500">
+                            {spec.created_by === "buyer_edit"
+                              ? "Buyer edit"
+                              : "Initial parse"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-amber-700">
+                            {spec.missing_fields.length} missing
+                          </span>
+                          {spec.is_active && (
+                            <Badge className="h-4 px-1.5 text-[10px]">
+                              Active
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {missingCount > 0 && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-200 bg-amber-50 text-amber-800"
+                >
+                  {missingCount} Missing
+                </Badge>
+              )}
+
+              {quarantinedCount > 0 && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-rose-200 bg-rose-50 text-rose-700"
+                >
+                  <ShieldAlert className="size-3" />
+                  {quarantinedCount} Blocked
                 </Badge>
               )}
             </div>
-            <h1 className="text-xl font-semibold tracking-tight">
+
+            <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-900">
               {project.title}
             </h1>
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <p className="flex items-center gap-2 text-xs text-zinc-500">
               <span>{project.buyer_company ?? "International Buyer"}</span>
               <span>·</span>
               <span className="inline-flex items-center gap-1">
@@ -175,7 +239,8 @@ export function ProjectWorkspaceClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2.5">
+            <SarvamNavbarBadge />
             <Button
               variant="default"
               size="sm"
@@ -187,37 +252,28 @@ export function ProjectWorkspaceClient({
               <Bot className="size-3.5" />
               Evidence &amp; AI Assistant
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void reloadWorkspace()}
-            >
-              <RefreshCw className="size-3.5" />
-              Refresh
-            </Button>
           </div>
         </div>
       </header>
 
-      {/* 4-Tab Workspace */}
-      <main className="mx-auto max-w-7xl px-6 py-6">
+      {/* Clean Horizontal Stepper Tabs */}
+      <main className="mx-auto max-w-6xl px-6 py-7">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1 md:grid-cols-4">
-            <TabsTrigger value="spec" className="gap-2 py-2">
-              <ClipboardCheck className="size-4" />
-              <span>1. Spec &amp; Intake</span>
+          <TabsList
+            variant="line"
+            className="w-full justify-start gap-4 overflow-x-auto border-b border-zinc-200 bg-transparent p-0"
+          >
+            <TabsTrigger value="spec" className="px-1 pb-3 pt-1 text-sm">
+              1. Spec
             </TabsTrigger>
-            <TabsTrigger value="suppliers" className="gap-2 py-2">
-              <FileStack className="size-4" />
-              <span>2. Suppliers &amp; Uploads</span>
+            <TabsTrigger value="suppliers" className="px-1 pb-3 pt-1 text-sm">
+              2. Suppliers &amp; Quotes
             </TabsTrigger>
-            <TabsTrigger value="matrix" className="gap-2 py-2">
-              <GitCompare className="size-4" />
-              <span>3. Mismatch &amp; Evidence Matrix</span>
+            <TabsTrigger value="matrix" className="px-1 pb-3 pt-1 text-sm">
+              3. Compare &amp; Mismatches
             </TabsTrigger>
-            <TabsTrigger value="decision" className="gap-2 py-2">
-              <Languages className="size-4" />
-              <span>4. Decision &amp; Voice Clarification</span>
+            <TabsTrigger value="decision" className="px-1 pb-3 pt-1 text-sm">
+              4. Decide &amp; Clarify
             </TabsTrigger>
           </TabsList>
 
@@ -251,10 +307,12 @@ export function ProjectWorkspaceClient({
             <MismatchMatrixTab
               projectId={project.id}
               reports={reports}
+              artifacts={project.artifacts}
               onRecompared={reloadWorkspace}
-              onSelectCitation={(ref) => {
-                setSelectedCitation(ref);
-                setSelectedArtifact(null);
+              onGoToUploads={() => setActiveTab("suppliers")}
+              onSelectEvidence={({ citation, artifact }) => {
+                setSelectedCitation(citation ?? null);
+                setSelectedArtifact(artifact ?? null);
                 setDrawerMode("evidence");
                 setDrawerOpen(true);
               }}
@@ -266,7 +324,6 @@ export function ProjectWorkspaceClient({
               projectId={project.id}
               suppliers={suppliers}
               reports={reports}
-              auditEvents={project.audit_events}
               onUpdated={reloadWorkspace}
             />
           </TabsContent>
@@ -279,6 +336,7 @@ export function ProjectWorkspaceClient({
         onClose={() => setDrawerOpen(false)}
         projectId={project.id}
         artifacts={project.artifacts}
+        auditEvents={project.audit_events}
         selectedCitation={selectedCitation}
         selectedArtifact={selectedArtifact}
         initialMode={drawerMode}

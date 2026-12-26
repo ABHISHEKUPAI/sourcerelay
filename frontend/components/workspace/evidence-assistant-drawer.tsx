@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Bot,
+  ClipboardList,
   ExternalLink,
   FileSearch,
   Send,
@@ -19,27 +20,35 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Artifact,
+  AuditEvent,
   EvidenceReference,
   RagAskResponse,
   askProjectAssistant,
   getArtifactFileUrl,
+  getAuditAudioUrl,
 } from "@/lib/api";
+import {
+  deduplicateAuditEvents,
+  humanizeActor,
+  humanizeEventType,
+} from "@/lib/labels";
 
 interface EvidenceAssistantDrawerProps {
   open: boolean;
   onClose: () => void;
   projectId: string;
   artifacts: Artifact[];
+  auditEvents: AuditEvent[];
   selectedCitation: EvidenceReference | null;
   selectedArtifact: Artifact | null;
-  initialMode?: "evidence" | "assistant";
+  initialMode?: "evidence" | "assistant" | "activity";
   onSelectArtifact?: (artifact: Artifact) => void;
 }
 
 const STARTER_QUESTIONS = [
   "Did any supplier confirm custom neck labels included?",
-  "Compare unit price, GSM, cotton %, and MOQ across all quotes.",
-  "Which supplier documents were flagged or quarantined?",
+  "Compare unit price, GSM, cotton %, and MOQ across quotes.",
+  "Were any supplier documents blocked for security issues?",
 ];
 
 export function EvidenceAssistantDrawer({
@@ -47,6 +56,7 @@ export function EvidenceAssistantDrawer({
   onClose,
   projectId,
   artifacts,
+  auditEvents,
   selectedCitation,
   selectedArtifact,
   initialMode = "assistant",
@@ -98,19 +108,20 @@ export function EvidenceAssistantDrawer({
       ? guardrailDetails.prompt_injection_probability
       : null;
 
+  const cleanEvents = deduplicateAuditEvents(auditEvents);
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-xl flex-col border-l bg-background shadow-2xl">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[1px]">
+      <div className="flex h-full w-full max-w-xl flex-col border-l border-zinc-200 bg-white shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-center justify-between border-b px-5 py-4">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div className="space-y-0.5">
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Sparkles className="size-4 text-primary" />
-              Evidence &amp; Project RAG Assistant
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
+              <Sparkles className="size-4 text-zinc-700" />
+              Evidence &amp; AI Assistant
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Click citations to inspect raw PDF/audio evidence, or ask{" "}
-              <code className="font-mono">embeddinggemma-2 + sarvam-105b</code>.
+            <p className="text-xs text-zinc-500">
+              Inspect source documents, ask questions, and review activity.
             </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose}>
@@ -123,100 +134,97 @@ export function EvidenceAssistantDrawer({
           onValueChange={setMode}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="border-b px-5 py-2">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="evidence" className="gap-1.5">
+          <div className="border-b border-zinc-200 px-5 py-2">
+            <TabsList className="grid w-full grid-cols-3 bg-zinc-100">
+              <TabsTrigger value="evidence" className="gap-1.5 text-xs">
                 <FileSearch className="size-3.5" />
-                Source Evidence
+                Evidence
               </TabsTrigger>
-              <TabsTrigger value="assistant" className="gap-1.5">
+              <TabsTrigger value="assistant" className="gap-1.5 text-xs">
                 <Bot className="size-3.5" />
                 Project Q&amp;A
+              </TabsTrigger>
+              <TabsTrigger value="activity" className="gap-1.5 text-xs">
+                <ClipboardList className="size-3.5" />
+                Activity Log
               </TabsTrigger>
             </TabsList>
           </div>
 
-          {/* Evidence Inspector Tab */}
+          {/* 1. Source Evidence Inspector */}
           <TabsContent
             value="evidence"
             className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5"
           >
             {selectedCitation && (
-              <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3.5 text-xs">
+              <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant="default" className="font-mono">
+                  <Badge variant="outline" className="border-zinc-300 bg-white font-mono">
                     {selectedCitation.document_name}
                     {selectedCitation.page ? ` · p.${selectedCitation.page}` : ""}
                     {selectedCitation.audio_timestamp
                       ? ` · ${selectedCitation.audio_timestamp}`
                       : ""}
                   </Badge>
-                  <span className="text-muted-foreground">
-                    Confidence: {(selectedCitation.confidence * 100).toFixed(1)}%
+                  <span className="text-zinc-500">
+                    Confidence {(selectedCitation.confidence * 100).toFixed(0)}%
                   </span>
                 </div>
-                <p className="text-sm font-medium">
+                <p className="text-sm font-medium text-zinc-900">
                   &quot;{selectedCitation.raw_snippet}&quot;
                 </p>
-                {selectedCitation.bbox && (
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    BBox [x1,y1,x2,y2]: [
-                    {selectedCitation.bbox.map((n) => n.toFixed(3)).join(", ")}]
-                  </p>
-                )}
               </div>
             )}
 
             {matchedArtifact ? (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 p-3">
                   <div>
-                    <p className="text-sm font-medium">
+                    <p className="text-sm font-medium text-zinc-900">
                       {matchedArtifact.filename}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      {matchedArtifact.artifact_type} · Source lang:{" "}
-                      {matchedArtifact.source_language ?? "auto"}
+                    <p className="text-xs text-zinc-500">
+                      Language: {matchedArtifact.source_language ?? "Auto"}
                     </p>
                   </div>
                   <Badge
-                    variant={
+                    variant="outline"
+                    className={
                       matchedArtifact.guardrail_status === "safe"
-                        ? "default"
-                        : "destructive"
+                        ? "gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "gap-1 border-rose-200 bg-rose-50 text-rose-700"
                     }
-                    className="gap-1"
                   >
                     {matchedArtifact.guardrail_status === "safe" ? (
                       <ShieldCheck className="size-3" />
                     ) : (
                       <ShieldAlert className="size-3" />
                     )}
-                    {matchedArtifact.guardrail_status}
-                    {injProb !== null ? ` (inj=${(injProb * 100).toFixed(1)}%)` : ""}
+                    {matchedArtifact.guardrail_status === "safe"
+                      ? "Verified Safe"
+                      : `Blocked (${injProb !== null ? `${(injProb * 100).toFixed(0)}% risk` : "Security"})`}
                   </Badge>
                 </div>
 
-                {/* Inline Media Preview (Audio / Image / PDF) */}
                 {fileUrl && (
-                  <div className="space-y-2 rounded-lg border p-3">
+                  <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        Original Source Artifact
+                      <span className="text-xs font-medium text-zinc-500">
+                        Original Source File
                       </span>
                       <a
                         href={fileUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-700 hover:text-zinc-900 hover:underline"
                       >
-                        Open Raw File
+                        Open File
                         <ExternalLink className="size-3" />
                       </a>
                     </div>
                     {matchedArtifact.artifact_type.includes("voice") ? (
                       <div className="flex items-center gap-2">
-                        <Volume2 className="size-4 text-primary" />
+                        <Volume2 className="size-4 text-zinc-700" />
                         <audio controls className="w-full" src={fileUrl} />
                       </div>
                     ) : matchedArtifact.artifact_type.includes("image") ? (
@@ -224,24 +232,24 @@ export function EvidenceAssistantDrawer({
                       <img
                         src={fileUrl}
                         alt={matchedArtifact.filename}
-                        className="max-h-72 w-full rounded border object-contain"
+                        className="max-h-72 w-full rounded border border-zinc-200 object-contain"
                       />
                     ) : matchedArtifact.filename.toLowerCase().endsWith(".pdf") ? (
                       <iframe
                         src={fileUrl}
                         title={matchedArtifact.filename}
-                        className="h-72 w-full rounded border"
+                        className="h-72 w-full rounded border border-zinc-200"
                       />
                     ) : null}
                   </div>
                 )}
 
                 {matchedArtifact.raw_text && (
-                  <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-xs">
-                    <p className="font-medium text-muted-foreground">
-                      Original Transcript / Parsed Text
+                  <div className="space-y-1 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs">
+                    <p className="font-medium text-zinc-500">
+                      Original Transcript / Text
                     </p>
-                    <p className="whitespace-pre-wrap leading-relaxed">
+                    <p className="whitespace-pre-wrap leading-relaxed text-zinc-800">
                       {matchedArtifact.raw_text}
                     </p>
                   </div>
@@ -249,32 +257,32 @@ export function EvidenceAssistantDrawer({
 
                 {matchedArtifact.translated_text &&
                   matchedArtifact.translated_text !== matchedArtifact.raw_text && (
-                    <div className="space-y-1 rounded-lg border bg-muted/10 p-3 text-xs">
-                      <p className="font-medium text-muted-foreground">
-                        English Translation (Mayura v1)
+                    <div className="space-y-1 rounded-lg border border-zinc-200 bg-white p-3 text-xs">
+                      <p className="font-medium text-zinc-500">
+                        English Translation
                       </p>
-                      <p className="whitespace-pre-wrap leading-relaxed">
+                      <p className="whitespace-pre-wrap leading-relaxed text-zinc-800">
                         {matchedArtifact.translated_text}
                       </p>
                     </div>
                   )}
               </div>
             ) : (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No source artifact selected yet. Click any citation pill in the
-                Mismatch Matrix or Suppliers tab to inspect raw evidence.
+              <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+                Click any cell or source link in the comparison table to inspect
+                the original quote or audio recording.
               </p>
             )}
           </TabsContent>
 
-          {/* Project-Scoped RAG Assistant Tab */}
+          {/* 2. Project-Scoped Q&A */}
           <TabsContent
             value="assistant"
             className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5"
           >
             <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">
-                Suggested Project Questions
+              <p className="text-xs font-medium text-zinc-500">
+                Suggested Questions
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {STARTER_QUESTIONS.map((q) => (
@@ -282,6 +290,7 @@ export function EvidenceAssistantDrawer({
                     key={q}
                     size="xs"
                     variant="outline"
+                    className="border-zinc-200 text-xs font-normal text-zinc-700"
                     disabled={asking}
                     onClick={() => void handleAsk(q)}
                   >
@@ -300,8 +309,9 @@ export function EvidenceAssistantDrawer({
             >
               <Input
                 value={question}
+                className="border-zinc-200"
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask anything grounded in this project's quotes & voice notes..."
+                placeholder="Ask a question grounded in uploaded quotes..."
                 disabled={asking}
               />
               <Button type="submit" disabled={asking || !question.trim()}>
@@ -311,64 +321,116 @@ export function EvidenceAssistantDrawer({
             </form>
 
             {ragError && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                 {ragError}
               </div>
             )}
 
             <div className="space-y-4">
               {history.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                  Answers are retrieved strictly from this project&apos;s
-                  Prism-verified artifacts using{" "}
-                  <code className="font-mono">embeddinggemma-2</code> and
-                  synthesized with citations by{" "}
-                  <code className="font-mono">sarvam-105b</code>.
+                <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+                  Answers are grounded strictly in verified quotes and voice
+                  notes for this project.
                 </p>
               ) : (
                 history.map((item, idx) => (
-                  <div key={idx} className="space-y-2.5 rounded-lg border p-3.5">
-                    <p className="text-xs font-semibold text-primary">
-                      Q: {item.question}
+                  <div
+                    key={idx}
+                    className="space-y-2.5 rounded-lg border border-zinc-200 p-3.5"
+                  >
+                    <p className="text-xs font-semibold text-zinc-900">
+                      {item.question}
                     </p>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-700">
                       {item.response.answer}
                     </p>
                     {item.response.chunks.length > 0 && (
-                      <div className="space-y-1.5 border-t pt-2">
-                        <p className="text-[11px] font-medium text-muted-foreground">
-                          Retrieved Evidence Chunks (embeddinggemma-2)
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {item.response.chunks.map((c, cIdx) => {
-                            const art = artifacts.find(
-                              (a) => a.id === c.artifact_id
-                            );
-                            return (
-                              <Button
-                                key={`${c.artifact_id}-${cIdx}`}
-                                size="xs"
-                                variant="outline"
-                                className="font-mono text-[11px]"
-                                onClick={() => {
-                                  if (art && onSelectArtifact) {
-                                    onSelectArtifact(art);
-                                    setMode("evidence");
-                                  }
-                                }}
-                              >
-                                {c.document_name} ({c.location} · sim{" "}
-                                {c.similarity.toFixed(2)})
-                              </Button>
-                            );
-                          })}
-                        </div>
+                      <div className="flex flex-wrap gap-1.5 border-t border-zinc-100 pt-2">
+                        {item.response.chunks.map((c, cIdx) => {
+                          const art = artifacts.find(
+                            (a) => a.id === c.artifact_id
+                          );
+                          return (
+                            <Button
+                              key={`${c.artifact_id}-${cIdx}`}
+                              size="xs"
+                              variant="outline"
+                              className="border-zinc-200 text-[11px] font-normal text-zinc-600"
+                              onClick={() => {
+                                if (art && onSelectArtifact) {
+                                  onSelectArtifact(art);
+                                  setMode("evidence");
+                                }
+                              }}
+                            >
+                              {c.document_name} ({c.location})
+                            </Button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
                 ))
               )}
             </div>
+          </TabsContent>
+
+          {/* 3. Deduplicated Activity Log */}
+          <TabsContent
+            value="activity"
+            className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-5"
+          >
+            {cleanEvents.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+                No activity recorded yet.
+              </p>
+            ) : (
+              [...cleanEvents].reverse().map((ev) => {
+                const hindiText =
+                  typeof ev.payload?.hindi_text === "string"
+                    ? ev.payload.hindi_text
+                    : null;
+                const hasAudio =
+                  ev.event_type === "clarification_approved_and_synthesized" &&
+                  typeof ev.payload?.audio_storage_path === "string";
+                return (
+                  <div
+                    key={ev.id}
+                    className="space-y-1.5 rounded-lg border border-zinc-200 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                      >
+                        {humanizeEventType(ev.event_type)}
+                      </Badge>
+                      <span className="text-[11px] text-zinc-500">
+                        {humanizeActor(ev.actor)}
+                      </span>
+                    </div>
+                    <p className="text-sm leading-snug text-zinc-800">
+                      {ev.summary}
+                    </p>
+                    {hindiText && (
+                      <p className="rounded-md bg-zinc-50 p-2 text-xs text-zinc-700">
+                        {hindiText}
+                      </p>
+                    )}
+                    {hasAudio && (
+                      <audio
+                        controls
+                        className="h-8 w-full"
+                        src={getAuditAudioUrl(projectId, ev.id)}
+                      />
+                    )}
+                    <p className="text-[11px] text-zinc-400">
+                      {new Date(ev.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                );
+              })
+            )}
           </TabsContent>
         </Tabs>
       </div>

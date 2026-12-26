@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import {
-  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
-  FileSearch,
   GitCompare,
   RefreshCw,
   ShieldAlert,
+  TriangleAlert,
   XCircle,
 } from "lucide-react";
 
@@ -21,38 +21,192 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  Artifact,
   Deviation,
   EvidenceReference,
   MISSING_VALUE,
   SupplierComparisonReport,
   runProjectComparison,
 } from "@/lib/api";
+import { formatFieldValue, humanizeField, humanizeRule } from "@/lib/labels";
 
 interface MismatchMatrixTabProps {
   projectId: string;
   reports: SupplierComparisonReport[];
+  artifacts: Artifact[];
   onRecompared: () => Promise<void>;
-  onSelectCitation?: (ref: EvidenceReference) => void;
+  onGoToUploads: () => void;
+  onSelectEvidence: (payload: {
+    citation?: EvidenceReference | null;
+    artifact?: Artifact | null;
+  }) => void;
 }
 
-function formatCitationLabel(ref: EvidenceReference): string {
-  if (ref.audio_timestamp) {
-    return `${ref.document_name} (${ref.audio_timestamp})`;
-  }
-  if (ref.page) {
-    return `${ref.document_name} (p.${ref.page})`;
-  }
-  return ref.document_name;
+interface CellState {
+  display: string;
+  tone: "compliant" | "mismatch" | "missing" | "neutral";
+  citation: EvidenceReference | null;
+  artifact: Artifact | null;
 }
+
+const KEY_ROWS: Array<{
+  key:
+    | "unit_price_usd"
+    | "gsm"
+    | "cotton_pct"
+    | "moq"
+    | "custom_neck_labels_included"
+    | "lead_time_days"
+    | "overall_status";
+  label: string;
+}> = [
+  { key: "unit_price_usd", label: "Unit Price" },
+  { key: "gsm", label: "GSM" },
+  { key: "cotton_pct", label: "Cotton %" },
+  { key: "moq", label: "MOQ" },
+  { key: "custom_neck_labels_included", label: "Custom Labels" },
+  { key: "lead_time_days", label: "Lead Time" },
+  { key: "overall_status", label: "Overall Status" },
+];
+
+function getLatestSafeArtifact(
+  supplierId: string,
+  artifacts: Artifact[]
+): Artifact | null {
+  const safe = artifacts.filter(
+    (a) => a.supplier_id === supplierId && a.guardrail_status === "safe"
+  );
+  return safe.length > 0 ? safe[safe.length - 1] : null;
+}
+
+function getFieldArtifactAndRef(
+  supplierId: string,
+  fieldKey: string,
+  artifacts: Artifact[]
+): { artifact: Artifact | null; citation: EvidenceReference | null } {
+  const safe = [...artifacts]
+    .filter(
+      (a) => a.supplier_id === supplierId && a.guardrail_status === "safe"
+    )
+    .reverse();
+
+  for (const art of safe) {
+    const val = art.extracted_fields?.[fieldKey];
+    if (val !== undefined && val !== MISSING_VALUE) {
+      return {
+        artifact: art,
+        citation: art.evidence_refs?.[fieldKey] ?? null,
+      };
+    }
+  }
+  const fallback =
+    artifacts.find((a) => a.supplier_id === supplierId) ?? null;
+  return { artifact: fallback, citation: null };
+}
+
+function resolveCellState(
+  rep: SupplierComparisonReport,
+  rowKey: (typeof KEY_ROWS)[number]["key"],
+  artifacts: Artifact[]
+): CellState {
+  if (rowKey === "overall_status") {
+    const fallbackArt =
+      getLatestSafeArtifact(rep.supplier_id, artifacts) ??
+      artifacts.find((a) => a.supplier_id === rep.supplier_id) ??
+      null;
+
+    if (rep.guardrail_flags_count > 0 && rep.evidence_summary.safe_artifact_count === 0) {
+      return {
+        display: "Blocked",
+        tone: "mismatch",
+        citation: null,
+        artifact: fallbackArt,
+      };
+    }
+    if (rep.technical_status === "compliant" && rep.contradictions_count === 0) {
+      return {
+        display: "Compliant",
+        tone: "compliant",
+        citation: null,
+        artifact: fallbackArt,
+      };
+    }
+    if (rep.technical_status === "non_compliant" || rep.contradictions_count > 0) {
+      return {
+        display: "Mismatch",
+        tone: "mismatch",
+        citation: null,
+        artifact: fallbackArt,
+      };
+    }
+    return {
+      display: "Incomplete",
+      tone: "missing",
+      citation: null,
+      artifact: fallbackArt,
+    };
+  }
+
+  const { artifact, citation } = getFieldArtifactAndRef(
+    rep.supplier_id,
+    rowKey,
+    artifacts
+  );
+
+  let rawVal: unknown = MISSING_VALUE;
+  if (
+    rowKey === "unit_price_usd" ||
+    rowKey === "moq" ||
+    rowKey === "lead_time_days"
+  ) {
+    rawVal = rep.commercial_summary[rowKey];
+  } else if (artifact) {
+    rawVal = artifact.extracted_fields?.[rowKey] ?? MISSING_VALUE;
+  }
+
+  const fieldDevs = rep.deviations.filter((d) => d.field_name === rowKey);
+  const hasCriticalOrWarning = fieldDevs.some(
+    (d) =>
+      d.axis !== "evidence_missing" &&
+      (d.severity === "critical" || d.severity === "warning")
+  );
+
+  if (rawVal === undefined || rawVal === null || rawVal === MISSING_VALUE) {
+    return {
+      display: "Missing",
+      tone: "missing",
+      citation,
+      artifact,
+    };
+  }
+
+  return {
+    display: formatFieldValue(rowKey, rawVal),
+    tone: hasCriticalOrWarning ? "mismatch" : "compliant",
+    citation: citation ?? fieldDevs[0]?.evidence?.[0] ?? null,
+    artifact,
+  };
+}
+
+const TONE_CLASSES: Record<CellState["tone"], string> = {
+  compliant:
+    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70",
+  mismatch:
+    "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70",
+  missing:
+    "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70",
+  neutral: "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100",
+};
 
 export function MismatchMatrixTab({
   projectId,
   reports,
+  artifacts,
   onRecompared,
-  onSelectCitation,
+  onGoToUploads,
+  onSelectEvidence,
 }: MismatchMatrixTabProps) {
   const [running, setRunning] = useState(false);
-  const [selectedRef, setSelectedRef] = useState<EvidenceReference | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleRecompute = async () => {
@@ -62,168 +216,123 @@ export function MismatchMatrixTab({
       await runProjectComparison(projectId);
       await onRecompared();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Comparison failed");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not re-check quotes"
+      );
     } finally {
       setRunning(false);
     }
   };
 
-  const handleCitationClick = (ref: EvidenceReference) => {
-    setSelectedRef(ref);
-    if (onSelectCitation) {
-      onSelectCitation(ref);
-    }
-  };
-
   return (
     <div className="space-y-6">
-      <Card>
+      <Card className="border-zinc-200 bg-white shadow-2xs">
         <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <GitCompare className="size-4 text-primary" />
-              Multi-Axis Mismatch &amp; Evidence Matrix
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
+              <GitCompare className="size-4 text-zinc-700" />
+              Supplier Comparison
             </CardTitle>
-            <CardDescription>
-              Transparent deterministic comparison across Technical, Commercial,
-              Evidence/Missing, Contradictions, and Guardrails — no opaque single
-              AI score.
+            <CardDescription className="text-xs text-zinc-500">
+              Click any cell to inspect the source PDF excerpt or voice
+              recording.
             </CardDescription>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleRecompute()}
-            disabled={running}
-          >
-            <RefreshCw className={`size-3.5 ${running ? "animate-spin" : ""}`} />
-            Re-run Deterministic Engine
-          </Button>
+          {reports.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-zinc-200"
+              onClick={() => void handleRecompute()}
+              disabled={running}
+            >
+              <RefreshCw
+                className={`size-3.5 ${running ? "animate-spin" : ""}`}
+              />
+              Re-check Quotes
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {errorMsg && (
-            <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               {errorMsg}
             </div>
           )}
 
           {reports.length === 0 ? (
-            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-              Upload at least one supplier quotation PDF or voice note in{" "}
-              <strong>Suppliers &amp; Uploads</strong> to populate the comparison
-              matrix.
-            </p>
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-zinc-200 p-12 text-center">
+              <p className="text-sm font-medium text-zinc-700">
+                No supplier quotes uploaded yet
+              </p>
+              <p className="max-w-sm text-xs text-zinc-500">
+                Upload PDF quotes or Hindi voice notes to compare pricing, GSM,
+                cotton %, and missing terms side by side.
+              </p>
+              <Button size="sm" onClick={onGoToUploads}>
+                Upload Quotes
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b text-xs uppercase text-muted-foreground">
-                    <th className="py-2.5 pr-4">Supplier</th>
-                    <th className="py-2.5 pr-4">Technical Axis</th>
-                    <th className="py-2.5 pr-4">Commercial Axis</th>
-                    <th className="py-2.5 pr-4">Evidence / Missing</th>
-                    <th className="py-2.5 pr-4">Contradictions</th>
-                    <th className="py-2.5">Prism Guardrail</th>
+                  <tr className="border-b border-zinc-200 text-xs font-medium text-zinc-500">
+                    <th className="w-40 py-3 pr-4">Specification</th>
+                    {reports.map((rep) => (
+                      <th key={rep.supplier_id} className="min-w-44 py-3 px-3">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-semibold text-zinc-900">
+                            {rep.supplier_name}
+                          </span>
+                          <span className="text-[11px] font-normal text-zinc-500">
+                            {rep.supplier_type === "direct_manufacturer"
+                              ? "Manufacturer"
+                              : "Trading Co."}
+                            {rep.guardrail_flags_count > 0
+                              ? ` · ${rep.guardrail_flags_count} blocked`
+                              : ""}
+                          </span>
+                        </div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y">
-                  {reports.map((rep) => (
-                    <tr key={rep.supplier_id} className="align-top">
-                      <td className="py-3 pr-4">
-                        <p className="font-medium">{rep.supplier_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {rep.supplier_type === "direct_manufacturer"
-                            ? "Direct Manufacturer"
-                            : "Trading Company"}{" "}
-                          · Spec v{rep.spec_version}
-                        </p>
+                <tbody className="divide-y divide-zinc-200">
+                  {KEY_ROWS.map((row) => (
+                    <tr key={row.key}>
+                      <td className="py-3 pr-4 text-xs font-medium text-zinc-600">
+                        {row.label}
                       </td>
-                      <td className="py-3 pr-4">
-                        <Badge
-                          variant={
-                            rep.technical_status === "compliant"
-                              ? "default"
-                              : rep.technical_status === "non_compliant"
-                                ? "destructive"
-                                : "secondary"
-                          }
-                          className="gap-1"
-                        >
-                          {rep.technical_status === "compliant" ? (
-                            <CheckCircle2 className="size-3" />
-                          ) : rep.technical_status === "non_compliant" ? (
-                            <XCircle className="size-3" />
-                          ) : (
-                            <AlertTriangle className="size-3" />
-                          )}
-                          {rep.technical_status}
-                        </Badge>
-                      </td>
-                      <td className="py-3 pr-4 text-xs">
-                        <div className="space-y-0.5">
-                          <p>
-                            Price:{" "}
-                            <span className="font-mono font-medium">
-                              {rep.commercial_summary.unit_price_usd ===
-                              MISSING_VALUE
-                                ? "missing"
-                                : `$${rep.commercial_summary.unit_price_usd}`}
-                            </span>
-                          </p>
-                          <p>
-                            MOQ:{" "}
-                            <span className="font-mono">
-                              {rep.commercial_summary.moq}
-                            </span>{" "}
-                            · Lead:{" "}
-                            <span className="font-mono">
-                              {rep.commercial_summary.lead_time_days ===
-                              MISSING_VALUE
-                                ? "missing"
-                                : `${rep.commercial_summary.lead_time_days}d`}
-                            </span>
-                          </p>
-                          <p>
-                            Incoterm:{" "}
-                            <span className="font-mono">
-                              {rep.commercial_summary.incoterm}
-                            </span>
-                          </p>
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-xs">
-                        <p className="font-medium">
-                          {rep.evidence_summary.fields_verified_count} verified /{" "}
-                          {rep.evidence_summary.fields_missing_count} missing
-                        </p>
-                        {rep.evidence_summary.missing_field_names.length > 0 && (
-                          <p className="mt-0.5 text-amber-700">
-                            Missing:{" "}
-                            {rep.evidence_summary.missing_field_names.join(", ")}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Badge
-                          variant={
-                            rep.contradictions_count > 0
-                              ? "destructive"
-                              : "outline"
-                          }
-                        >
-                          {rep.contradictions_count} conflict(s)
-                        </Badge>
-                      </td>
-                      <td className="py-3">
-                        {rep.guardrail_flags_count > 0 ? (
-                          <Badge variant="destructive" className="gap-1">
-                            <ShieldAlert className="size-3" />
-                            {rep.guardrail_flags_count} Quarantined
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline">Clean</Badge>
-                        )}
-                      </td>
+                      {reports.map((rep) => {
+                        const cell = resolveCellState(rep, row.key, artifacts);
+                        return (
+                          <td key={`${rep.supplier_id}-${row.key}`} className="py-2.5 px-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectEvidence({
+                                  citation: cell.citation,
+                                  artifact: cell.artifact,
+                                })
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${TONE_CLASSES[cell.tone]}`}
+                            >
+                              {cell.tone === "compliant" && (
+                                <CheckCircle2 className="size-3 shrink-0" />
+                              )}
+                              {cell.tone === "mismatch" && (
+                                <XCircle className="size-3 shrink-0" />
+                              )}
+                              {cell.tone === "missing" && (
+                                <TriangleAlert className="size-3 shrink-0" />
+                              )}
+                              <span>{cell.display}</span>
+                            </button>
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>
@@ -233,108 +342,91 @@ export function MismatchMatrixTab({
         </CardContent>
       </Card>
 
-      {/* Inline Evidence Preview (expanded by Phase 5 Drawer) */}
-      {selectedRef && (
-        <Card className="border-primary/40 bg-primary/5">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2">
-                <FileSearch className="size-4 text-primary" />
-                Selected Evidence Citation: {formatCitationLabel(selectedRef)}
-              </span>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setSelectedRef(null)}
+      {/* Clean Mismatch & Risk Highlights */}
+      {reports.some((r) => r.deviations.length > 0) && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {reports.map((rep) => {
+            const nonEmpty = rep.deviations;
+            if (nonEmpty.length === 0) return null;
+            return (
+              <Card
+                key={`${rep.supplier_id}-highlights`}
+                className="border-zinc-200 bg-white shadow-2xs"
               >
-                Dismiss
-              </Button>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-xs">
-            <p>
-              <strong>Raw Snippet:</strong> &quot;{selectedRef.raw_snippet}&quot;
-            </p>
-            <p className="text-muted-foreground">
-              Confidence: {(selectedRef.confidence * 100).toFixed(1)}%
-              {selectedRef.bbox
-                ? ` · Normalized BBox: [${selectedRef.bbox.map((n) => n.toFixed(3)).join(", ")}]`
-                : ""}
-            </p>
-          </CardContent>
-        </Card>
-      )}
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center justify-between text-sm font-semibold text-zinc-900">
+                    <span>{rep.supplier_name}</span>
+                    <Badge
+                      variant="outline"
+                      className="border-zinc-200 text-xs font-normal text-zinc-600"
+                    >
+                      {nonEmpty.length} finding(s)
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2.5">
+                  {nonEmpty.map((dev: Deviation, idx: number) => {
+                    const isCritical = dev.severity === "critical";
+                    const isMissing = dev.axis === "evidence_missing";
+                    const matchedArt =
+                      dev.evidence?.[0]?.document_name
+                        ? artifacts.find(
+                            (a) =>
+                              a.filename === dev.evidence[0].document_name
+                          ) ?? null
+                        : getLatestSafeArtifact(rep.supplier_id, artifacts);
 
-      {/* Detailed Deviations per Supplier */}
-      <div className="grid gap-4">
-        {reports.map((rep) => (
-          <Card key={`${rep.supplier_id}-deviations`}>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">
-                {rep.supplier_name} — Findings &amp; Citations (
-                {rep.deviations.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {rep.deviations.length === 0 ? (
-                <p className="text-sm text-emerald-700">
-                  All checked fields match the active ProductSpec with complete
-                  evidence.
-                </p>
-              ) : (
-                rep.deviations.map((dev: Deviation, idx: number) => (
-                  <div
-                    key={`${dev.rule_code}-${dev.field_name}-${idx}`}
-                    className="space-y-2 rounded-lg border p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant={
-                            dev.severity === "critical"
-                              ? "destructive"
-                              : dev.severity === "warning"
-                                ? "secondary"
-                                : "outline"
-                          }
-                        >
-                          {dev.severity}
-                        </Badge>
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                          {dev.axis}
-                        </Badge>
-                        <span className="font-mono text-xs font-medium">
-                          {dev.rule_code}
-                        </span>
+                    return (
+                      <div
+                        key={`${dev.rule_code}-${dev.field_name}-${idx}`}
+                        className="space-y-1.5 rounded-lg border border-zinc-200 p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className={
+                                isCritical
+                                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                                  : isMissing
+                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                    : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                              }
+                            >
+                              {dev.axis === "security_guardrail" && (
+                                <ShieldAlert className="mr-1 size-3" />
+                              )}
+                              {humanizeRule(dev.rule_code)}
+                            </Badge>
+                            <span className="font-medium text-zinc-700">
+                              {humanizeField(dev.field_name)}
+                            </span>
+                          </div>
+                          {dev.evidence.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectEvidence({
+                                  citation: dev.evidence[0],
+                                  artifact: matchedArt,
+                                })
+                              }
+                              className="text-[11px] font-medium text-zinc-600 underline-offset-4 hover:text-zinc-900 hover:underline"
+                            >
+                              View source
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-zinc-600">{dev.explanation}</p>
                       </div>
-                      <span className="text-xs text-muted-foreground">
-                        Expected: <strong>{dev.expected_value}</strong> · Observed:{" "}
-                        <strong>{dev.observed_value}</strong>
-                      </span>
-                    </div>
-                    <p className="text-sm">{dev.explanation}</p>
-                    {dev.evidence.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {dev.evidence.map((ev, evIdx) => (
-                          <Button
-                            key={`${ev.document_name}-${evIdx}`}
-                            size="xs"
-                            variant="outline"
-                            className="font-mono text-[11px]"
-                            onClick={() => handleCitationClick(ev)}
-                          >
-                            {formatCitationLabel(ev)}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

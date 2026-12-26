@@ -1,0 +1,129 @@
+import { AuditEvent, MISSING_VALUE } from "@/lib/api";
+
+export const FIELD_LABELS: Record<string, string> = {
+  product_name: "Product Name",
+  quantity: "Quantity",
+  target_gsm: "Target GSM",
+  gsm: "GSM",
+  gsm_tolerance: "GSM Tolerance",
+  cotton_pct: "Cotton %",
+  fabric_finish: "Fabric Finish",
+  fit_style: "Fit Style",
+  custom_neck_labels_included: "Custom Neck Labels",
+  size_distribution: "Size Distribution",
+  incoterm: "Incoterm",
+  destination: "Destination",
+  target_unit_price_usd: "Target Price",
+  unit_price_usd: "Unit Price",
+  max_lead_time_days: "Max Lead Time",
+  lead_time_days: "Lead Time",
+  moq: "MOQ",
+  payment_terms: "Payment Terms",
+  exclusions: "Exclusions",
+  supplier_name: "Supplier",
+  currency: "Currency",
+  document_integrity: "Document Security",
+};
+
+export const RULE_LABELS: Record<string, string> = {
+  GSM_BELOW_TARGET: "GSM Shortfall",
+  GSM_ABOVE_TOLERANCE: "GSM Above Tolerance",
+  COTTON_PCT_MISMATCH: "Cotton % Mismatch",
+  NECK_LABELS_EXCLUDED: "Custom Labels Excluded",
+  EXCLUSION_COST_ALERT: "Extra Charges",
+  MOQ_EXCEEDS_BUYER_QTY: "MOQ Above Order Qty",
+  UNIT_PRICE_OVER_TARGET: "Above Target Price",
+  LEAD_TIME_EXCEEDS_MAX: "Lead Time Over Limit",
+  INCOTERM_MISMATCH: "Incoterm Mismatch",
+  INCOTERM_DELIVERY_GAP: "Delivery Scope Gap",
+  MISSING_EVIDENCE: "Missing Info",
+  CROSS_SOURCE_CONTRADICTION: "Cross-Document Conflict",
+  PROMPT_INJECTION_QUARANTINED: "Security Quarantined",
+};
+
+export const EVENT_TYPE_LABELS: Record<string, string> = {
+  spec_created: "Spec Created",
+  spec_version_created: "Spec Updated",
+  artifact_ingested: "Quote Analyzed",
+  guardrail_triggered: "Security Alert",
+  compliance_evaluated: "Compliance Check",
+  clarification_approved_and_synthesized: "Hindi Voice Sent",
+  clarification_rejected: "Draft Declined",
+  rag_question_answered: "Assistant Q&A",
+};
+
+export const ACTOR_LABELS: Record<string, string> = {
+  buyer: "Buyer",
+  sarvam_ai: "Sarvam AI",
+  system_deterministic: "Compliance Check",
+  langgraph: "Workflow",
+};
+
+export function humanizeField(key: string): string {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function humanizeRule(code: string): string {
+  return RULE_LABELS[code] ?? humanizeField(code.toLowerCase());
+}
+
+export function humanizeEventType(type: string): string {
+  return EVENT_TYPE_LABELS[type] ?? humanizeField(type);
+}
+
+export function humanizeActor(actor: string): string {
+  return ACTOR_LABELS[actor] ?? humanizeField(actor);
+}
+
+export function formatFieldValue(key: string, value: unknown): string {
+  if (value === undefined || value === null || value === MISSING_VALUE) {
+    return "Missing";
+  }
+  if (key === "unit_price_usd" || key === "target_unit_price_usd") {
+    return `$${Number(value).toFixed(2)}`;
+  }
+  if (key === "cotton_pct") {
+    return `${value}%`;
+  }
+  if (key === "gsm" || key === "target_gsm") {
+    return `${value} GSM`;
+  }
+  if (key === "lead_time_days" || key === "max_lead_time_days") {
+    return `${value} days`;
+  }
+  if (key === "moq" || key === "quantity") {
+    return `${Number(value).toLocaleString()} pcs`;
+  }
+  if (key === "custom_neck_labels_included") {
+    if (value === true) return "Included";
+    if (value === false) return "Extra / Excluded";
+  }
+  if (Array.isArray(value)) {
+    return value.join("; ");
+  }
+  return String(value);
+}
+
+/**
+ * Deduplicate repeated 0-supplier compliance log entries created on empty refreshes.
+ */
+export function deduplicateAuditEvents(events: AuditEvent[]): AuditEvent[] {
+  const out: AuditEvent[] = [];
+  for (const ev of events) {
+    const isEmptyEval =
+      ev.event_type === "compliance_evaluated" &&
+      ev.payload?.suppliers_evaluated === 0;
+    const prev = out[out.length - 1];
+    const prevIsEmptyEval =
+      prev?.event_type === "compliance_evaluated" &&
+      prev.payload?.suppliers_evaluated === 0;
+    if (isEmptyEval && prevIsEmptyEval) {
+      continue;
+    }
+    out.push(ev);
+  }
+  return out;
+}
