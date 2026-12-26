@@ -1,17 +1,24 @@
 """
 SourceRelay FastAPI entrypoint.
 
-Phase 0 exposes the core application shell, CORS boundary for the Next.js
-frontend, and `/health` diagnostics endpoint.
+Phase 0 established the `/health` diagnostic shell and CORS boundary.
+Phase 1 adds database connectivity checks and read-only inspection endpoints
+for seeded Tiruppur suppliers and sourcing projects.
 """
 
 from datetime import datetime, timezone
+from uuid import UUID
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
+from app.db.models import Project, Supplier
+from app.db.session import check_db_connection, get_db
+from app.schemas.sourcing import ProjectDetailRead, ProjectRead, SupplierRead
 
 settings = get_settings()
 
@@ -42,15 +49,15 @@ class HealthResponse(BaseModel):
     environment: str
     sarvam_api_key_configured: bool
     database_url_configured: bool
+    database_connected: bool
     timestamp_utc: str
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])
 def health_check() -> HealthResponse:
     """
-    Lightweight readiness check for Phase 0 and local dev orchestration.
-
-    Reports boolean configuration state only — never exposes secret values.
+    Lightweight readiness check reporting boolean configuration and DB state.
+    Never exposes secret values.
     """
     current_settings = get_settings()
     return HealthResponse(
@@ -60,5 +67,44 @@ def health_check() -> HealthResponse:
         environment=current_settings.environment,
         sarvam_api_key_configured=current_settings.is_sarvam_configured,
         database_url_configured=bool(current_settings.database_url.strip()),
+        database_connected=check_db_connection(),
         timestamp_utc=datetime.now(timezone.utc).isoformat(),
     )
+
+
+@app.get("/api/suppliers", response_model=list[SupplierRead], tags=["suppliers"])
+def list_suppliers(db: Session = Depends(get_db)) -> list[Supplier]:
+    """List curated Tiruppur demonstration suppliers with explicit demo disclaimers."""
+    return list(db.scalars(select(Supplier).order_by(Supplier.name)).all())
+
+
+@app.get("/api/projects", response_model=list[ProjectRead], tags=["projects"])
+def list_projects(db: Session = Depends(get_db)) -> list[Project]:
+    """List sourcing projects ordered newest first."""
+    return list(db.scalars(select(Project).order_by(Project.created_at.desc())).all())
+
+
+@app.get(
+    "/api/projects/{project_id}",
+    response_model=ProjectDetailRead,
+    tags=["projects"],
+)
+def get_project(project_id: UUID, db: Session = Depends(get_db)) -> Project:
+    """Fetch a sourcing project with its versioned specs, artifacts, deviations, and audit log."""
+    stmt = (
+        select(Project)
+        .where(Project.id == project_id)
+        .options(
+            selectinload(Project.specs),
+            selectinload(Project.artifacts),
+            selectinload(Project.deviations),
+            selectinload(Project.audit_events),
+        )
+    )
+    project = db.scalar(stmt)
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project {project_id} not found",
+        )
+    return project

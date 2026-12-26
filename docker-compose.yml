@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sourcerelay_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sourcerelay
+      POSTGRES_PASSWORD: sourcerelay
+      POSTGRES_DB: sourcerelay
+    ports:
+      - "5432:5432"
+    volumes:
+      - sourcerelay_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sourcerelay -d sourcerelay"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sourcerelay_pgdata:
