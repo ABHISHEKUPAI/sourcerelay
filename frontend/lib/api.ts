@@ -1,0 +1,376 @@
+/**
+ * Typed FastAPI client for SourceRelay.
+ *
+ * Security boundary:
+ * The browser communicates ONLY with FastAPI (`NEXT_PUBLIC_API_BASE_URL`).
+ * All Sarvam AI keys and upstream calls live strictly inside `backend/app/sarvam/`.
+ */
+
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+export const MISSING_VALUE = "missing" as const;
+
+export interface HealthPayload {
+  status: string;
+  service: string;
+  version: string;
+  environment: string;
+  sarvam_api_key_configured: boolean;
+  database_url_configured: boolean;
+  database_connected: boolean;
+  timestamp_utc: string;
+}
+
+export interface EvidenceReference {
+  document_name: string;
+  page: number | null;
+  audio_timestamp: string | null;
+  bbox: number[] | null;
+  raw_snippet: string;
+  confidence: number;
+}
+
+export interface ProductSpecData {
+  product_name: string;
+  quantity: number | "missing";
+  target_gsm: number | "missing";
+  gsm_tolerance: string;
+  cotton_pct: number | "missing";
+  fabric_finish: string;
+  fit_style: string;
+  custom_neck_labels_included: boolean | "missing";
+  size_distribution: Record<string, number> | "missing";
+  incoterm: string;
+  destination: string;
+  target_unit_price_usd: number | "missing";
+  max_lead_time_days: number | "missing";
+  notes: string;
+}
+
+export interface ProductSpec {
+  id: string;
+  project_id: string;
+  version: number;
+  is_active: boolean;
+  spec_data: ProductSpecData;
+  missing_fields: string[];
+  evidence: Record<string, EvidenceReference>;
+  created_by: string;
+  created_at: string;
+}
+
+export interface VerificationBadge {
+  label: string;
+  status: "verified_demo" | "pending_demo" | "unverified_demo";
+  is_demo_data: true;
+  note: string;
+}
+
+export interface Supplier {
+  id: string;
+  slug: string;
+  name: string;
+  cluster: string;
+  supplier_type: "direct_manufacturer" | "trading_company";
+  languages: string[];
+  specialties: string[];
+  stated_moq: number;
+  demo_disclaimer: string;
+  verification_badges: VerificationBadge[];
+  profile_metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Artifact {
+  id: string;
+  project_id: string;
+  supplier_id: string | null;
+  artifact_type: string;
+  filename: string;
+  storage_path: string | null;
+  mime_type: string | null;
+  source_language: string | null;
+  raw_text: string | null;
+  translated_text: string | null;
+  extracted_fields: Record<string, unknown>;
+  evidence_refs: Record<string, EvidenceReference>;
+  guardrail_status: string;
+  guardrail_details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Deviation {
+  id?: string;
+  project_id?: string;
+  supplier_id?: string | null;
+  spec_version?: number;
+  axis:
+    | "technical"
+    | "commercial"
+    | "evidence_missing"
+    | "contradiction"
+    | "security_guardrail";
+  field_name: string;
+  severity: "critical" | "warning" | "info";
+  expected_value: string;
+  observed_value: string;
+  rule_code: string;
+  explanation: string;
+  evidence: EvidenceReference[];
+  resolved?: boolean;
+  created_at?: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  project_id: string;
+  supplier_id: string | null;
+  event_type: string;
+  actor: string;
+  summary: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  buyer_company: string | null;
+  destination_city: string;
+  destination_country: string;
+  raw_intake_text: string | null;
+  intake_modality: string;
+  active_spec_version: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectDetail extends Project {
+  specs: ProductSpec[];
+  artifacts: Artifact[];
+  deviations: Deviation[];
+  audit_events: AuditEvent[];
+}
+
+export interface SupplierComparisonReport {
+  supplier_id: string;
+  supplier_name: string;
+  supplier_type: "direct_manufacturer" | "trading_company";
+  spec_version: number;
+  technical_status: "compliant" | "non_compliant" | "incomplete";
+  commercial_summary: {
+    unit_price_usd: number | "missing";
+    moq: number | "missing";
+    lead_time_days: number | "missing";
+    incoterm: string;
+    payment_terms: string;
+    exclusions: string[];
+    commercial_issues: number;
+  };
+  evidence_summary: {
+    artifact_count: number;
+    safe_artifact_count: number;
+    fields_verified_count: number;
+    fields_missing_count: number;
+    missing_field_names: string[];
+  };
+  contradictions_count: number;
+  guardrail_flags_count: number;
+  deviations: Deviation[];
+}
+
+export interface ComparisonResponse {
+  project_id: string;
+  suppliers: SupplierComparisonReport[];
+}
+
+export interface ClarificationDraftResponse {
+  thread_id: string;
+  status: string;
+  explanation_summary: string;
+  draft_english: string;
+  comparison_reports: SupplierComparisonReport[];
+}
+
+export interface ClarificationApproveResponse {
+  thread_id: string;
+  status: string;
+  approved: boolean;
+  final_english: string;
+  hindi_text: string | null;
+  audio_base64: string | null;
+  audio_mime_type: string | null;
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body.detail) {
+        message = body.detail;
+      }
+    } catch {
+      // Fallback to HTTP status message if error body is non-JSON
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as T;
+}
+
+export function getHealth(): Promise<HealthPayload> {
+  return requestJson<HealthPayload>("/health");
+}
+
+export function listProjects(): Promise<Project[]> {
+  return requestJson<Project[]>("/api/projects");
+}
+
+export function createProject(payload: {
+  title: string;
+  buyer_company?: string;
+  destination_city: string;
+  destination_country: string;
+  raw_intake_text?: string;
+  intake_modality?: string;
+}): Promise<ProjectDetail> {
+  return requestJson<ProjectDetail>("/api/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getProject(projectId: string): Promise<ProjectDetail> {
+  return requestJson<ProjectDetail>(`/api/projects/${projectId}`);
+}
+
+export function submitMultimodalIntake(
+  projectId: string,
+  params: {
+    rawText?: string;
+    modality: "text" | "voice" | "pdf" | "image" | "multimodal";
+    file?: File | null;
+  }
+): Promise<ProductSpec> {
+  const form = new FormData();
+  form.append("modality", params.modality);
+  if (params.rawText && params.rawText.trim()) {
+    form.append("raw_text", params.rawText.trim());
+  }
+  if (params.file) {
+    form.append("file", params.file);
+  }
+  return requestJson<ProductSpec>(`/api/projects/${projectId}/intake`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function updateProjectSpec(
+  projectId: string,
+  payload: {
+    spec_data: ProductSpecData;
+    evidence?: Record<string, EvidenceReference>;
+    created_by?: string;
+  }
+): Promise<ProductSpec> {
+  return requestJson<ProductSpec>(`/api/projects/${projectId}/spec`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listSuppliers(): Promise<Supplier[]> {
+  return requestJson<Supplier[]>("/api/suppliers");
+}
+
+export function uploadSupplierArtifact(
+  projectId: string,
+  params: {
+    supplierId: string;
+    artifactType: "quotation_pdf" | "quotation_image" | "voice_note" | "text_message";
+    sourceLanguage?: string;
+    textBody?: string;
+    filename?: string;
+    file?: File | null;
+  }
+): Promise<Artifact> {
+  const form = new FormData();
+  form.append("supplier_id", params.supplierId);
+  form.append("artifact_type", params.artifactType);
+  form.append("source_language", params.sourceLanguage ?? "unknown");
+  if (params.textBody && params.textBody.trim()) {
+    form.append("text_body", params.textBody.trim());
+  }
+  if (params.filename) {
+    form.append("filename", params.filename);
+  }
+  if (params.file) {
+    form.append("file", params.file);
+  }
+  return requestJson<Artifact>(`/api/projects/${projectId}/artifacts/upload`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function getProjectComparison(
+  projectId: string
+): Promise<ComparisonResponse> {
+  return requestJson<ComparisonResponse>(`/api/projects/${projectId}/comparison`);
+}
+
+export function runProjectComparison(
+  projectId: string
+): Promise<ComparisonResponse> {
+  return requestJson<ComparisonResponse>(`/api/projects/${projectId}/compare`, {
+    method: "POST",
+  });
+}
+
+export function draftClarification(
+  projectId: string,
+  supplierId: string
+): Promise<ClarificationDraftResponse> {
+  return requestJson<ClarificationDraftResponse>(
+    `/api/projects/${projectId}/clarify/draft`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ supplier_id: supplierId }),
+    }
+  );
+}
+
+export function approveClarification(
+  projectId: string,
+  payload: {
+    thread_id: string;
+    approved: boolean;
+    edited_english?: string;
+    speaker?: string;
+  }
+): Promise<ClarificationApproveResponse> {
+  return requestJson<ClarificationApproveResponse>(
+    `/api/projects/${projectId}/clarify/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function getArtifactFileUrl(projectId: string, artifactId: string): string {
+  return `${API_BASE_URL}/api/projects/${projectId}/artifacts/${artifactId}/file`;
+}
