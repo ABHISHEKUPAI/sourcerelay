@@ -59,13 +59,19 @@ def _strip_json_fences(raw: str) -> str:
     cleaned = raw.strip()
     fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned)
     if fence_match:
-        return fence_match.group(1).strip()
+        cleaned = fence_match.group(1).strip()
+    first_brace = cleaned.find("{")
+    last_brace = cleaned.rfind("}")
+    if first_brace != -1 and last_brace > first_brace:
+        return cleaned[first_brace : last_brace + 1]
     return cleaned
 
 
 def _chat_json(system_prompt: str, user_prompt: str) -> dict[str, Any]:
     client = get_sarvam_client()
     try:
+        # Use `reasoning_effort="none"` on sarvam-105b for fast, reliable JSON
+        # formatting without exhausting max_tokens in internal reasoning traces.
         response = client.chat.completions_v2(
             model=MODEL_ID,
             messages=[
@@ -73,8 +79,8 @@ def _chat_json(system_prompt: str, user_prompt: str) -> dict[str, Any]:
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.1,
-            max_tokens=1800,
-            response_format={"type": "json_object"},
+            reasoning_effort="none",
+            max_tokens=2500,
         )
     except Exception as exc:
         raise SarvamServiceError(f"Sarvam sarvam-105b request failed: {exc}") from exc
@@ -107,7 +113,8 @@ def _chat_text(system_prompt: str, user_prompt: str) -> str:
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.2,
-            max_tokens=1200,
+            reasoning_effort="low",
+            max_tokens=2500,
         )
     except Exception as exc:
         raise SarvamServiceError(f"Sarvam sarvam-105b request failed: {exc}") from exc
@@ -239,17 +246,34 @@ def explain_deviations_and_draft_clarification(
     buyer clarification message in English for human review before Hindi translation.
     """
     system_prompt = (
-        "You are a sourcing operations advisor. Do NOT invent new numbers or "
-        "recalculate differences; summarize ONLY the deterministic deviations provided "
-        "and draft a concise, professional clarification message from the buyer to the "
-        "Indian supplier asking them to confirm or revise those exact points. "
-        "Return JSON with keys `explanation_summary` and `english_clarification`."
+        "You are a sourcing operations advisor. Do NOT invent new numbers, "
+        "recalculate differences, or echo the input JSON. Summarize ONLY the "
+        "deterministic deviations provided and draft a concise, polite clarification "
+        "message (3-5 sentences) from the buyer to the Indian supplier asking them "
+        "to confirm or revise those exact points. "
+        "Return ONLY a JSON object with exactly two string keys: "
+        "`explanation_summary` and `english_clarification`."
     )
+    compact_deviations = [
+        {
+            "axis": d.get("axis"),
+            "field": d.get("field_name"),
+            "severity": d.get("severity"),
+            "expected": d.get("expected_value"),
+            "observed": d.get("observed_value"),
+            "reason": d.get("explanation"),
+        }
+        for d in deviations
+    ]
     user_prompt = json.dumps(
         {
             "supplier_name": supplier_name,
-            "buyer_spec": spec_data,
-            "deterministic_deviations": deviations,
+            "target_quantity": spec_data.get("quantity"),
+            "target_gsm": spec_data.get("target_gsm"),
+            "cotton_pct": spec_data.get("cotton_pct"),
+            "custom_neck_labels_included": spec_data.get("custom_neck_labels_included"),
+            "destination": spec_data.get("destination"),
+            "deviations": compact_deviations,
         },
         ensure_ascii=False,
     )
