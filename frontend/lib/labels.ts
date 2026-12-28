@@ -23,6 +23,8 @@ export const FIELD_LABELS: Record<string, string> = {
   supplier_name: "Supplier",
   currency: "Currency",
   document_integrity: "Document Security",
+  cert_expiry: "Certificate Expiry",
+  cert_entity_name: "Certificate Holder",
 };
 
 export const RULE_LABELS: Record<string, string> = {
@@ -46,11 +48,16 @@ export const RULE_LABELS: Record<string, string> = {
   MISSING_EVIDENCE: "Missing Info",
   CROSS_SOURCE_CONTRADICTION: "Cross-Document Conflict",
   PROMPT_INJECTION_QUARANTINED: "Security Quarantined",
+  CERT_EXPIRED: "Certificate Expired",
+  CERT_ENTITY_MISMATCH: "Certificate Entity Mismatch",
 };
 
 export const EVENT_TYPE_LABELS: Record<string, string> = {
   spec_created: "Spec Created",
   spec_version_created: "Spec Updated",
+  suppliers_discovered: "Suppliers Discovered",
+  supplier_removed: "Supplier Removed",
+  credibility_checked: "Public Credibility Check",
   artifact_ingested: "Quote Analyzed",
   quote_revision_uploaded: "Quote Revised",
   guardrail_triggered: "Security Alert",
@@ -64,8 +71,28 @@ export const ACTOR_LABELS: Record<string, string> = {
   buyer: "Buyer",
   sarvam_ai: "Sarvam AI",
   system_deterministic: "Compliance Check",
+  system_discovery: "Live Web Discovery",
   langgraph: "Workflow",
 };
+
+export function formatSupplierType(supplierType: string): string {
+  switch (supplierType) {
+    case "direct_manufacturer":
+    case "Direct Manufacturer":
+      return "Direct Manufacturer";
+    case "exporter":
+    case "Exporter":
+      return "Exporter";
+    case "trading_company":
+    case "Trading Company":
+      return "Trading Co.";
+    case "unverified":
+    case "Unverified":
+      return "Unverified";
+    default:
+      return humanizeField(supplierType);
+  }
+}
 
 export function humanizeField(key: string): string {
   if (FIELD_LABELS[key]) return FIELD_LABELS[key];

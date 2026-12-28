@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Empty string by default so `/health` can start and report configuration
     # status cleanly during Phase 0; any Sarvam call must invoke `require_sarvam_api_key()`.
     sarvam_api_key: str = Field(default="", alias="SARVAM_API_KEY")
+    # Optional Tavily API key for live supplier discovery; falls back to ddgs when unset.
+    tavily_api_key: str = Field(default="", alias="TAVILY_API_KEY")
     database_url: str = Field(
         default="postgresql+psycopg://sourcerelay:sourcerelay@localhost:5432/sourcerelay",
         alias="DATABASE_URL",
@@ -55,6 +57,10 @@ class Settings(BaseSettings):
     @property
     def is_sarvam_configured(self) -> bool:
         return bool(self.sarvam_api_key.strip())
+
+    @property
+    def is_tavily_configured(self) -> bool:
+        return bool(self.tavily_api_key.strip())
 
     def require_sarvam_api_key(self) -> str:
         """

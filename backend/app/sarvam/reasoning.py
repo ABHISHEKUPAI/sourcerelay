@@ -16,6 +16,7 @@ the LLM — those run deterministically in Python (Phase 3).
 import json
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,8 @@ from app.schemas.sourcing import (
     ExtractedQuoteFields,
     MISSING_VALUE,
     ProductSpecData,
+    SupplierCandidate,
+    SupplierDiscoveryType,
     TechnicalSpecItem,
 )
 
@@ -68,7 +71,12 @@ def _strip_json_fences(raw: str) -> str:
     return cleaned
 
 
-def _chat_json(system_prompt: str, user_prompt: str) -> dict[str, Any]:
+def _chat_json(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int = 2500,
+) -> dict[str, Any]:
     client = get_sarvam_client()
     try:
         # Use `reasoning_effort="none"` on sarvam-105b for fast, reliable JSON
@@ -81,7 +89,7 @@ def _chat_json(system_prompt: str, user_prompt: str) -> dict[str, Any]:
             ],
             temperature=0.1,
             reasoning_effort="none",
-            max_tokens=2500,
+            max_tokens=max_tokens,
         )
     except Exception as exc:
         raise SarvamServiceError(f"Sarvam sarvam-105b request failed: {exc}") from exc
@@ -387,3 +395,271 @@ def answer_project_rag(
         }
     )
     return RagAnswerResult(answer=answer, cited_documents=cited)
+
+
+_SUPPLIER_TYPE_MAP: dict[str, SupplierDiscoveryType] = {
+    "direct manufacturer": "Direct Manufacturer",
+    "direct_manufacturer": "Direct Manufacturer",
+    "manufacturer": "Direct Manufacturer",
+    "factory": "Direct Manufacturer",
+    "mill": "Direct Manufacturer",
+    "exporter": "Exporter",
+    "trading company": "Trading Company",
+    "trading_company": "Trading Company",
+    "trader": "Trading Company",
+    "unverified": "Unverified",
+}
+
+
+def _normalize_optional_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    cleaned = str(value).strip()
+    if not cleaned or cleaned.lower() in {"null", "none", "missing", "n/a", "unknown"}:
+        return None
+    return cleaned
+
+
+def _normalize_moq(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, float):
+        iv = int(round(value))
+        return iv if iv > 0 else None
+    cleaned = str(value).strip().lower()
+    if not cleaned or cleaned in {"null", "none", "missing", "n/a"}:
+        return None
+    match = re.search(r"\b(\d{1,7})\b", cleaned.replace(",", ""))
+    if not match:
+        return None
+    parsed = int(match.group(1))
+    return parsed if parsed > 0 else None
+
+
+def _extract_domain(url: str) -> str:
+    netloc = urlparse(url).netloc.lower().strip()
+    return netloc.removeprefix("www.") or "unknown"
+
+
+def extract_supplier_candidates_batch(
+    search_results: list[dict[str, str]],
+    *,
+    product_name: str,
+    category: str,
+) -> list[SupplierCandidate]:
+    """
+    Single-batch `sarvam-105b` extraction (~1,200 tokens max) converting up to 5
+    truncated search snippets into structured `SupplierCandidate` records.
+    """
+    if not search_results:
+        return []
+
+    compact_results = [
+        {
+            "idx": idx + 1,
+            "title": str(item.get("title") or "")[:140],
+            "url": str(item.get("url") or "").strip(),
+            "snippet": str(item.get("snippet") or "")[:250],
+        }
+        for idx, item in enumerate(search_results[:5])
+        if str(item.get("url") or "").strip()
+    ]
+    if not compact_results:
+        return []
+
+    valid_urls = {r["url"]: r for r in compact_results}
+    domain_to_url = {_extract_domain(r["url"]): r["url"] for r in compact_results}
+
+    system_prompt = (
+        "Extract up to 5 real Indian supplier records from the search snippets. "
+        "Return ONLY JSON {\"candidates\": [...]} with keys: "
+        "name, city (string|null), state (Indian state|null), "
+        "supplier_type (\"Direct Manufacturer\"|\"Exporter\"|\"Trading Company\"|\"Unverified\"), "
+        "claimed_capabilities (1 short line <=120 chars), "
+        "source_url (exact input url), source_domain, "
+        "estimated_moq (int ONLY if explicitly stated, else null — NEVER guess)."
+    )
+    user_prompt = json.dumps(
+        {
+            "product": product_name,
+            "category": category,
+            "results": compact_results,
+        },
+        ensure_ascii=False,
+    )
+
+    payload = _chat_json(system_prompt, user_prompt, max_tokens=1200)
+    raw_candidates = payload.get("candidates")
+    if not isinstance(raw_candidates, list):
+        return []
+
+    candidates: list[SupplierCandidate] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in raw_candidates[:5]:
+        if not isinstance(raw, dict):
+            continue
+        name = _normalize_optional_str(raw.get("name"))
+        if not name:
+            continue
+
+        raw_url = str(raw.get("source_url") or "").strip()
+        if raw_url not in valid_urls:
+            raw_domain = _extract_domain(raw_url) if raw_url else str(raw.get("source_domain") or "").lower().removeprefix("www.")
+            raw_url = domain_to_url.get(raw_domain, "")
+        if not raw_url:
+            continue
+
+        domain = _extract_domain(raw_url)
+        dedupe_key = (name.lower(), raw_url)
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+
+        raw_type = str(raw.get("supplier_type") or "Unverified").strip().lower()
+        sup_type = _SUPPLIER_TYPE_MAP.get(raw_type, "Unverified")
+
+        caps = (_normalize_optional_str(raw.get("claimed_capabilities")) or "")[:160]
+        city = _normalize_optional_str(raw.get("city"))
+        state = _normalize_optional_str(raw.get("state"))
+        if state and state.lower() == "india":
+            state = None
+
+        candidates.append(
+            SupplierCandidate(
+                name=name[:200],
+                city=city[:100] if city else None,
+                state=state[:100] if state else None,
+                supplier_type=sup_type,
+                claimed_capabilities=caps,
+                source_url=raw_url,
+                source_domain=domain,
+                estimated_moq=_normalize_moq(raw.get("estimated_moq")),
+            )
+        )
+
+    return candidates
+
+
+class PublicCredibilityExtractionResult(BaseModel):
+    expos_and_councils: list[dict[str, str]] = Field(default_factory=list)
+    claimed_certifications: list[dict[str, str | None]] = Field(default_factory=list)
+    iec_status: str = "unverified"
+    gstin: str | None = None
+
+
+def extract_credibility_signals_batch(
+    search_results: list[dict[str, str]],
+    *,
+    supplier_name: str,
+    cluster: str,
+) -> PublicCredibilityExtractionResult:
+    """
+    Single-batch `sarvam-105b` extraction (~1,000 tokens max) converting up to 5
+    truncated search snippets into verified public credibility signals
+    (trade expos, export councils, IEC/GSTIN mentions, certification claims).
+    """
+    if not search_results:
+        return PublicCredibilityExtractionResult()
+
+    compact_results = [
+        {
+            "idx": idx + 1,
+            "title": str(item.get("title") or "")[:140],
+            "url": str(item.get("url") or "").strip(),
+            "snippet": str(item.get("snippet") or "")[:250],
+        }
+        for idx, item in enumerate(search_results[:5])
+        if str(item.get("url") or "").strip()
+    ]
+    if not compact_results:
+        return PublicCredibilityExtractionResult()
+
+    valid_urls = {r["url"]: r for r in compact_results}
+    domain_to_url = {_extract_domain(r["url"]): r["url"] for r in compact_results}
+
+    system_prompt = (
+        "Extract ONLY explicitly stated public credibility signals for the target "
+        "Indian supplier from the 5 search snippets. NEVER guess or invent.\n"
+        "Return ONLY JSON with keys:\n"
+        "- expos_and_councils: [{name (e.g. AEPC, FIEO, EEPC, Bharat Tex, IHGF, Texprocil), "
+        "year_or_status (short string e.g. 'Member' or 'Exhibitor 2025'), "
+        "source_url (exact input url)}]\n"
+        "- claimed_certifications: [{cert_type (e.g. GOTS, ISO 9001, OEKO-TEX), "
+        "issuer (string|null), cert_number (string|null), source_url (exact input url)}]\n"
+        "- iec_status: \"registered_public\" ONLY if IEC / DGFT export registration is explicitly stated for this supplier, else \"unverified\"\n"
+        "- gstin: 15-character GSTIN string ONLY if explicitly printed in snippet, else null."
+    )
+    user_prompt = json.dumps(
+        {
+            "supplier_name": supplier_name,
+            "cluster": cluster,
+            "results": compact_results,
+        },
+        ensure_ascii=False,
+    )
+
+    payload = _chat_json(system_prompt, user_prompt, max_tokens=1000)
+
+    def _resolve_url(raw_url_val: Any) -> str | None:
+        raw_url = str(raw_url_val or "").strip()
+        if raw_url in valid_urls:
+            return raw_url
+        dom = _extract_domain(raw_url) if raw_url else ""
+        return domain_to_url.get(dom)
+
+    expos_out: list[dict[str, str]] = []
+    seen_expos: set[tuple[str, str]] = set()
+    for raw in payload.get("expos_and_councils") or []:
+        if not isinstance(raw, dict):
+            continue
+        name = _normalize_optional_str(raw.get("name"))
+        url = _resolve_url(raw.get("source_url"))
+        if not name or not url:
+            continue
+        status_str = _normalize_optional_str(raw.get("year_or_status")) or "Listed"
+        key = (name.lower(), url)
+        if key in seen_expos:
+            continue
+        seen_expos.add(key)
+        expos_out.append(
+            {
+                "name": name[:120],
+                "year_or_status": status_str[:80],
+                "source_url": url,
+                "verification_tier": "public_source",
+            }
+        )
+
+    certs_out: list[dict[str, str | None]] = []
+    seen_certs: set[str] = set()
+    for raw in payload.get("claimed_certifications") or []:
+        if not isinstance(raw, dict):
+            continue
+        cert_type = _normalize_optional_str(raw.get("cert_type"))
+        url = _resolve_url(raw.get("source_url"))
+        if not cert_type or not url:
+            continue
+        if cert_type.lower() in seen_certs:
+            continue
+        seen_certs.add(cert_type.lower())
+        certs_out.append(
+            {
+                "cert_type": cert_type[:80],
+                "issuer": _normalize_optional_str(raw.get("issuer")),
+                "cert_number": _normalize_optional_str(raw.get("cert_number")),
+                "source_url": url,
+            }
+        )
+
+    iec_raw = str(payload.get("iec_status") or "unverified").strip().lower()
+    iec_status = "registered_public" if iec_raw == "registered_public" else "unverified"
+    gstin = _normalize_optional_str(payload.get("gstin"))
+
+    return PublicCredibilityExtractionResult(
+        expos_and_councils=expos_out,
+        claimed_certifications=certs_out,
+        iec_status=iec_status,
+        gstin=gstin,
+    )

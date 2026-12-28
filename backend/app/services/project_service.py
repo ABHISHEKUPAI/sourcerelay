@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AuditEvent, Artifact, Deviation, ProductSpec, Project, Supplier
 from app.sarvam import (
+    extract_certificate_from_document,
     extract_quotation_from_document,
     extract_terms_from_text,
     inspect_untrusted_text,
@@ -25,7 +26,9 @@ from app.sarvam import (
 from app.schemas.sourcing import MISSING_VALUE, ProductSpecData
 from app.services.compliance import (
     SupplierComplianceReport,
+    certificate_entity_matches,
     evaluate_supplier_compliance,
+    is_certificate_expired,
 )
 from app.services.rag import index_artifact_chunks
 
@@ -364,6 +367,22 @@ def ingest_supplier_artifact(
             )
             extracted_fields = terms.extracted_fields.model_dump()
             evidence_refs = {k: v.model_dump() for k, v in terms.evidence_refs.items()}
+    elif artifact_type == "certificate":
+        if not file_bytes:
+            raise ValueError("Certificate upload requires a PDF or image file.")
+        parsed_doc = parse_document_layout(file_bytes, filename, language="en-IN")
+        raw_text = parsed_doc.full_text
+        translated_text = raw_text
+        detected_lang = "en-IN"
+        guardrail = inspect_untrusted_text(raw_text, source_label=filename)
+        if guardrail.is_safe:
+            extraction = extract_certificate_from_document(
+                file_bytes,
+                filename,
+                language="en-IN",
+            )
+            extracted_fields = extraction.extracted_fields
+            evidence_refs = {k: v.model_dump() for k, v in extraction.evidence_refs.items()}
     elif artifact_type in {"quotation_pdf", "quotation_image"}:
         if not file_bytes:
             raise ValueError("Quotation document upload requires file bytes.")
@@ -433,7 +452,70 @@ def ingest_supplier_artifact(
     db.add(artifact)
     db.flush()
 
-    if is_revision and guardrail.is_safe:
+    if artifact_type == "certificate" and guardrail.is_safe:
+        profile = dict(supplier.credibility_profile or {})
+        meta = supplier.profile_metadata or {}
+        legal = dict(profile.get("legal_identity") or {})
+        legal.setdefault("gstin", meta.get("gstin"))
+        legal.setdefault("gstin_valid_checksum", False)
+        legal.setdefault("iec_status", "unverified")
+        legal.setdefault("entity_type", supplier.supplier_type)
+
+        phys = dict(profile.get("physical_verification") or {})
+        phys.setdefault("factory_audit_status", "pending_third_party")
+        phys.setdefault("recommended_agencies", ["SGS", "Intertek", "QIMA"])
+
+        cert_type = str(extracted_fields.get("cert_type") or MISSING_VALUE)
+        cert_number = str(extracted_fields.get("cert_number") or MISSING_VALUE)
+        issuer = str(extracted_fields.get("issuer") or MISSING_VALUE)
+        entity_on_cert = str(extracted_fields.get("entity_name_on_cert") or MISSING_VALUE)
+        expiry_date = str(extracted_fields.get("expiry_date") or MISSING_VALUE)
+
+        is_expired = is_certificate_expired(expiry_date)
+        entity_matches: bool | None = (
+            None
+            if entity_on_cert == MISSING_VALUE
+            else certificate_entity_matches(entity_on_cert, supplier.name)
+        )
+
+        certs = [
+            dict(c)
+            for c in (profile.get("certifications") or [])
+            if isinstance(c, dict)
+        ]
+        certs.append(
+            {
+                "cert_type": cert_type,
+                "cert_number": None if cert_number == MISSING_VALUE else cert_number,
+                "issuer": None if issuer == MISSING_VALUE else issuer,
+                "entity_name_on_cert": None if entity_on_cert == MISSING_VALUE else entity_on_cert,
+                "expiry_date": None if expiry_date == MISSING_VALUE else expiry_date,
+                "is_expired": is_expired,
+                "entity_name_matches_supplier": entity_matches,
+                "source_artifact_id": str(artifact.id),
+                "filename": filename,
+                "verification_tier": "uploaded_artifact",
+                "status": (
+                    "expired"
+                    if is_expired
+                    else "entity_mismatch"
+                    if entity_matches is False
+                    else "valid"
+                ),
+            }
+        )
+        supplier.credibility_profile = {
+            "legal_identity": legal,
+            "expos_and_councils": list(profile.get("expos_and_councils") or []),
+            "certifications": certs,
+            "physical_verification": phys,
+            "public_check_cached_at": profile.get("public_check_cached_at"),
+            "public_check_provider": profile.get("public_check_provider"),
+            "public_check_query": profile.get("public_check_query"),
+            "public_check_notes": profile.get("public_check_notes"),
+        }
+
+    if is_revision and guardrail.is_safe and artifact_type != "certificate":
         prior_active = list(
             db.scalars(
                 select(Artifact).where(
@@ -558,6 +640,7 @@ def recompute_project_compliance(
             spec_version=spec.version,
             spec_data=spec.spec_data,
             artifacts=sup_artifacts,
+            credibility_profile=supplier.credibility_profile,
         )
         reports.append(report)
 

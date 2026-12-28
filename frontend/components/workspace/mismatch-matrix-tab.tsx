@@ -32,6 +32,7 @@ import {
 import {
   formatDynamicSpecValue,
   formatFieldValue,
+  formatSupplierType,
   humanizeField,
   humanizeRule,
 } from "@/lib/labels";
@@ -317,9 +318,7 @@ export function MismatchMatrixTab({
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] font-normal text-zinc-500">
-                              {rep.supplier_type === "direct_manufacturer"
-                                ? "Manufacturer"
-                                : "Trading Co."}
+                              {formatSupplierType(rep.supplier_type)}
                               {rep.guardrail_flags_count > 0
                                 ? ` · ${rep.guardrail_flags_count} blocked`
                                 : ""}
@@ -334,6 +333,18 @@ export function MismatchMatrixTab({
                                   Quoted on Spec v{rep.quoted_spec_versions[0]}
                                 </Badge>
                               )}
+                            {rep.deviations.some(
+                              (d) =>
+                                d.rule_code === "CERT_EXPIRED" ||
+                                d.rule_code === "CERT_ENTITY_MISMATCH"
+                            ) && (
+                              <Badge
+                                variant="outline"
+                                className="h-4 border-rose-200 bg-rose-50 px-1.5 text-[10px] font-medium text-rose-700"
+                              >
+                                Cert Alert ⚠
+                              </Badge>
+                            )}
                           </div>
                         </div>
                       </th>
@@ -418,6 +429,9 @@ export function MismatchMatrixTab({
                   {nonEmpty.map((dev: Deviation, idx: number) => {
                     const isCritical = dev.severity === "critical";
                     const isMissing = dev.axis === "evidence_missing";
+                    const isCertWarning =
+                      dev.rule_code === "CERT_EXPIRED" ||
+                      dev.rule_code === "CERT_ENTITY_MISMATCH";
                     const matchedArt = dev.evidence?.[0]?.document_name
                       ? artifacts.find(
                           (a) => a.filename === dev.evidence[0].document_name
@@ -434,7 +448,7 @@ export function MismatchMatrixTab({
                             <Badge
                               variant="outline"
                               className={
-                                isCritical
+                                isCritical || isCertWarning
                                   ? "border-rose-200 bg-rose-50 text-rose-700"
                                   : isMissing
                                     ? "border-amber-200 bg-amber-50 text-amber-800"

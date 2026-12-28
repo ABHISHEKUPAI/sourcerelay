@@ -32,6 +32,7 @@ import {
   draftClarification,
   getPendingClarifications,
 } from "@/lib/api";
+import { getCredibilitySummary } from "@/lib/credibility";
 
 interface DecisionClarificationTabProps {
   projectId: string;
@@ -39,6 +40,7 @@ interface DecisionClarificationTabProps {
   reports: SupplierComparisonReport[];
   onUpdated: () => Promise<void>;
   onNavigateTab: (tab: "spec" | "suppliers" | "matrix" | "decision") => void;
+  onOpenCredibility?: (supplier: Supplier) => void;
 }
 
 export function DecisionClarificationTab({
@@ -47,6 +49,7 @@ export function DecisionClarificationTab({
   reports,
   onUpdated,
   onNavigateTab,
+  onOpenCredibility,
 }: DecisionClarificationTabProps) {
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
     reports[0]?.supplier_id ?? suppliers[0]?.id ?? ""
@@ -225,6 +228,11 @@ export function DecisionClarificationTab({
             {rankedReports.map((rep) => {
               const isSelected = activeSupplierId === rep.supplier_id;
               const openRisks = rep.deviations.length;
+              const sup = suppliers.find((s) => s.id === rep.supplier_id);
+              const credSummary = sup
+                ? getCredibilitySummary(sup, rep.deviations)
+                : null;
+
               return (
                 <Card
                   key={rep.supplier_id}
@@ -268,21 +276,49 @@ export function DecisionClarificationTab({
                     <CardTitle className="pt-1 text-sm font-semibold text-zinc-900">
                       {rep.supplier_name}
                     </CardTitle>
-                    <CardDescription className="text-xs text-zinc-500">
-                      {openRisks === 0
-                        ? "0 open risks"
-                        : `${openRisks} open risk(s) · ${rep.evidence_summary.fields_missing_count} missing`}
+                    <CardDescription className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-zinc-500">
+                      <span>
+                        {openRisks === 0
+                          ? "0 open risks"
+                          : `${openRisks} open risk(s) · ${rep.evidence_summary.fields_missing_count} missing`}
+                      </span>
+                      {credSummary && (
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-medium ${credSummary.pillClassName}`}
+                        >
+                          {credSummary.pillLabel}
+                        </Badge>
+                      )}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="pt-1">
-                    <Button
-                      size="sm"
-                      variant={isSelected ? "default" : "outline"}
-                      className="w-full"
-                      onClick={() => setSelectedSupplierId(rep.supplier_id)}
-                    >
-                      {isSelected ? "Selected" : "Select Supplier"}
-                    </Button>
+                  <CardContent className="space-y-2.5 pt-1">
+                    {credSummary?.hasCertAlert && (
+                      <p className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
+                        {credSummary.certAlertDetails[0]}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant={isSelected ? "default" : "outline"}
+                        className="flex-1"
+                        onClick={() => setSelectedSupplierId(rep.supplier_id)}
+                      >
+                        {isSelected ? "Selected" : "Select Supplier"}
+                      </Button>
+                      {sup && onOpenCredibility && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="border border-zinc-200 px-2.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                          onClick={() => onOpenCredibility(sup)}
+                        >
+                          Credibility
+                        </Button>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               );

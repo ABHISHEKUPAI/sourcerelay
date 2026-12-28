@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CredibilityDossierDialog } from "@/components/workspace/credibility-dossier-dialog";
 import { DecisionClarificationTab } from "@/components/workspace/decision-clarification-tab";
 import { EvidenceAssistantDrawer } from "@/components/workspace/evidence-assistant-drawer";
 import { MismatchMatrixTab } from "@/components/workspace/mismatch-matrix-tab";
@@ -56,6 +57,9 @@ export function ProjectWorkspaceClient({
   const [selectedCitation, setSelectedCitation] =
     useState<EvidenceReference | null>(null);
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(
+    null
+  );
+  const [dossierSupplierId, setDossierSupplierId] = useState<string | null>(
     null
   );
 
@@ -310,6 +314,7 @@ export function ProjectWorkspaceClient({
                 setDrawerMode("evidence");
                 setDrawerOpen(true);
               }}
+              onOpenCredibility={(sup) => setDossierSupplierId(sup.id)}
             />
           </TabsContent>
 
@@ -337,10 +342,21 @@ export function ProjectWorkspaceClient({
               reports={reports}
               onUpdated={reloadWorkspace}
               onNavigateTab={(tab) => setActiveTab(tab)}
+              onOpenCredibility={(sup) => setDossierSupplierId(sup.id)}
             />
           </TabsContent>
         </Tabs>
       </main>
+
+      <CredibilityDossierDialog
+        projectId={project.id}
+        supplier={suppliers.find((s) => s.id === dossierSupplierId) ?? null}
+        open={Boolean(dossierSupplierId)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setDossierSupplierId(null);
+        }}
+        onUpdated={reloadWorkspace}
+      />
 
       <EvidenceAssistantDrawer
         key={`${drawerMode}-${selectedArtifact?.id ?? selectedCitation?.document_name ?? "none"}`}

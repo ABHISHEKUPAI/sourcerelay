@@ -112,6 +112,32 @@ def build_quotation_schema(
 
 QUOTATION_EXTRACTION_SCHEMA: dict[str, Any] = build_quotation_schema()[0]
 
+CERTIFICATE_EXTRACTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "cert_type": {
+            "type": "string",
+            "description": "Certification standard or name (e.g., GOTS, OEKO-TEX Standard 100, ISO 9001:2015, SA8000, WRAP, Sedex), or null if absent.",
+        },
+        "cert_number": {
+            "type": "string",
+            "description": "Certificate or license number printed on the certificate, or null if absent.",
+        },
+        "issuer": {
+            "type": "string",
+            "description": "Certifying body or issuing organization (e.g., Control Union, TUV SUD, SGS, Intertek, Hohenstein), or null if absent.",
+        },
+        "entity_name_on_cert": {
+            "type": "string",
+            "description": "Exact legal company or factory name printed as the certificate holder or licensee, or null if absent.",
+        },
+        "expiry_date": {
+            "type": "string",
+            "description": "Certificate expiration / valid-until date (YYYY-MM-DD preferred if full date is printed), or null if absent.",
+        },
+    },
+}
+
 TERMINAL_SUCCESS_STATUSES = {"completed", "partially_completed"}
 TERMINAL_FAILURE_STATUSES = {"failed", "rejected"}
 
@@ -322,6 +348,35 @@ def extract_quotation_from_document(
         extracted_fields=normalized_fields,
         evidence_refs=evidence_refs,
         raw_annotations=annotations,
+    )
+
+
+def extract_certificate_from_document(
+    file_bytes: bytes,
+    filename: str,
+    *,
+    language: str = "en-IN",
+    mode: Literal["basic", "advanced"] = "basic",
+    timeout_s: float = 120.0,
+) -> DocumentExtractionResult:
+    """
+    Run Sarvam `doc_ai.extract` (`sarvam-vision-v1`) on a compliance certificate
+    PDF or image to extract `cert_type`, `cert_number`, `issuer`,
+    `entity_name_on_cert`, and `expiry_date`.
+    """
+    return extract_quotation_from_document(
+        file_bytes,
+        filename,
+        language=language,
+        mode=mode,
+        schema=CERTIFICATE_EXTRACTION_SCHEMA,
+        instructions=(
+            "Extract only explicitly printed compliance certificate fields "
+            "(cert_type, cert_number, issuer, entity_name_on_cert, expiry_date). "
+            "Return null for any absent field; never guess. Normalize expiry_date "
+            "to YYYY-MM-DD when full day/month/year is printed."
+        ),
+        timeout_s=timeout_s,
     )
 
 

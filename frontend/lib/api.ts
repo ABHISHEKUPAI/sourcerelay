@@ -74,9 +74,61 @@ export interface ProductSpec {
 
 export interface VerificationBadge {
   label: string;
-  status: "verified_demo" | "pending_demo" | "unverified_demo";
-  is_demo_data: true;
+  status:
+    | "verified_demo"
+    | "pending_demo"
+    | "unverified_demo"
+    | "public_listing"
+    | "unverified"
+    | "pending"
+    | "verified";
+  is_demo_data: boolean;
   note: string;
+}
+
+export interface CredibilityLegalIdentity {
+  gstin: string | null;
+  gstin_valid_checksum: boolean;
+  iec_status: string;
+  entity_type: string;
+}
+
+export interface CredibilityExpoCouncil {
+  name: string;
+  year_or_status: string;
+  source_url: string | null;
+  verification_tier: "public_source" | "demo_preset" | "supplier_declared";
+}
+
+export interface CredibilityCertification {
+  cert_type: string;
+  cert_number: string | null;
+  issuer: string | null;
+  entity_name_on_cert: string | null;
+  expiry_date: string | null;
+  is_expired: boolean;
+  entity_name_matches_supplier: boolean | null;
+  source_artifact_id: string | null;
+  source_url?: string | null;
+  filename?: string | null;
+  verification_tier?: string;
+  status?: string | null;
+}
+
+export interface CredibilityPhysicalVerification {
+  factory_audit_status: string;
+  recommended_agencies: string[];
+}
+
+export interface CredibilityProfile {
+  legal_identity: CredibilityLegalIdentity;
+  expos_and_councils: CredibilityExpoCouncil[];
+  certifications: CredibilityCertification[];
+  physical_verification: CredibilityPhysicalVerification;
+  public_check_cached_at?: string | null;
+  public_check_provider?: string | null;
+  public_check_query?: string | null;
+  public_check_notes?: string | null;
 }
 
 export interface Supplier {
@@ -85,14 +137,30 @@ export interface Supplier {
   slug: string;
   name: string;
   cluster: string;
-  supplier_type: "direct_manufacturer" | "trading_company";
+  supplier_type: string;
   languages: string[];
   specialties: string[];
-  stated_moq: number;
+  stated_moq: number | null;
   demo_disclaimer: string;
   verification_badges: VerificationBadge[];
   profile_metadata: Record<string, unknown>;
+  credibility_profile?: CredibilityProfile;
+  source_type?: string | null;
+  discovered_at?: string | null;
+  source_url?: string | null;
+  source_domain?: string | null;
+  preferred_language?: string | null;
+  claimed_capabilities?: string | null;
   created_at: string;
+}
+
+export interface SupplierCredibilityCheckResponse {
+  supplier_id: string;
+  cached: boolean;
+  search_provider?: string | null;
+  search_query?: string | null;
+  credibility_profile: CredibilityProfile;
+  supplier: Supplier;
 }
 
 export interface SupplierCreatePayload {
@@ -100,9 +168,19 @@ export interface SupplierCreatePayload {
   cluster: string;
   supplier_type: "direct_manufacturer" | "trading_company";
   preferred_language: "hi" | "ta" | "gu" | "en";
-  stated_moq: number;
+  stated_moq?: number | null;
   project_id?: string;
   specialties?: string[];
+  gstin?: string;
+}
+
+export interface SupplierDiscoverResponse {
+  project_id: string;
+  cached: boolean;
+  search_provider?: string | null;
+  search_query?: string | null;
+  discovered_count: number;
+  suppliers: Supplier[];
 }
 
 export interface Artifact {
@@ -136,7 +214,8 @@ export interface Deviation {
     | "commercial"
     | "evidence_missing"
     | "contradiction"
-    | "security_guardrail";
+    | "security_guardrail"
+    | "credibility";
   field_name: string;
   severity: "critical" | "warning" | "info";
   expected_value: string;
@@ -183,7 +262,7 @@ export interface ProjectDetail extends Project {
 export interface SupplierComparisonReport {
   supplier_id: string;
   supplier_name: string;
-  supplier_type: "direct_manufacturer" | "trading_company";
+  supplier_type: string;
   spec_version: number;
   technical_status: "compliant" | "insufficient_data" | "non_compliant";
   commercial_summary: {
@@ -362,11 +441,40 @@ export function createSupplier(
   });
 }
 
+export function discoverProjectSuppliers(
+  projectId: string,
+  forceRefresh = false
+): Promise<SupplierDiscoverResponse> {
+  return requestJson<SupplierDiscoverResponse>(
+    `/api/projects/${projectId}/suppliers/discover`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force_refresh: forceRefresh }),
+    }
+  );
+}
+
+export function removeProjectSupplier(
+  projectId: string,
+  supplierId: string
+): Promise<{ deleted: boolean; supplier_id: string }> {
+  return requestJson<{ deleted: boolean; supplier_id: string }>(
+    `/api/projects/${projectId}/suppliers/${supplierId}`,
+    { method: "DELETE" }
+  );
+}
+
 export function uploadSupplierArtifact(
   projectId: string,
   params: {
     supplierId: string;
-    artifactType: "quotation_pdf" | "quotation_image" | "voice_note" | "text_message";
+    artifactType:
+      | "quotation_pdf"
+      | "quotation_image"
+      | "voice_note"
+      | "text_message"
+      | "certificate";
     sourceLanguage?: string;
     textBody?: string;
     filename?: string;
@@ -392,6 +500,20 @@ export function uploadSupplierArtifact(
     method: "POST",
     body: form,
   });
+}
+
+export function checkSupplierCredibility(
+  supplierId: string,
+  forceRefresh = false
+): Promise<SupplierCredibilityCheckResponse> {
+  return requestJson<SupplierCredibilityCheckResponse>(
+    `/api/suppliers/${supplierId}/credibility/check`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force_refresh: forceRefresh }),
+    }
+  );
 }
 
 export function getProjectComparison(

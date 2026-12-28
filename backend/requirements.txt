@@ -20,3 +20,6 @@ sarvamai>=0.1.20
 pypdf>=5.0.0
 reportlab>=4.2.0
 pytest>=8.3.0
+
+# Live Supplier Discovery (DuckDuckGo fallback when TAVILY_API_KEY is unset)
+ddgs>=9.0.0

@@ -6,21 +6,35 @@ from pathlib import Path
 import re
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import SarvamConfigurationError
-from app.db.models import Artifact, Project, Supplier
+from app.db.models import Artifact, AuditEvent, Project, Supplier
+from app.db.seed import DEMO_PROJECT_TITLE
 from app.db.session import get_db
 from app.sarvam.client import SarvamServiceError
-from app.schemas.sourcing import ArtifactRead, SupplierCreate, SupplierRead
+from app.schemas.sourcing import (
+    ArtifactRead,
+    SupplierCreate,
+    SupplierCredibilityCheckRequest,
+    SupplierCredibilityCheckResponse,
+    SupplierDiscoverRequest,
+    SupplierDiscoverResponse,
+    SupplierRead,
+)
 from app.services.project_service import (
-    get_active_spec,
     ingest_supplier_artifact,
     recompute_project_compliance,
     validate_uploaded_file,
+)
+from app.services.supplier_discovery import (
+    check_supplier_public_credibility,
+    default_credibility_profile,
+    discover_suppliers_for_project,
+    validate_gstin,
 )
 
 router = APIRouter(prefix="/api", tags=["suppliers-and-artifacts"])
@@ -44,10 +58,10 @@ def list_suppliers(
 ) -> list[Supplier]:
     """
     List suppliers for a project:
-    - If `project_id` is omitted, returns curated global demo suppliers + custom ones.
-    - If `project_id` is provided, returns buyer-added suppliers for that project,
-      plus the 3 Tiruppur demo suppliers when the project category is Apparel
-      (or `include_demo=true`).
+    - If `project_id` is omitted, returns all curated demo + project suppliers.
+    - If `project_id` is provided, returns project-scoped suppliers, plus the
+      3 curated Tiruppur demo suppliers ONLY for the pre-seeded demo project
+      (or when `include_demo=true`). Any new project starts clean.
     """
     if project_id is None:
         return list(db.scalars(select(Supplier).order_by(Supplier.name)).all())
@@ -56,25 +70,19 @@ def list_suppliers(
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
 
-    is_apparel_project = False
-    try:
-        spec = get_active_spec(db, project)
-        category = str((spec.spec_data or {}).get("category") or "").strip().lower()
-        is_apparel_project = category in {"apparel", "textiles", ""}
-    except ValueError:
-        is_apparel_project = True
+    is_preseeded_demo = project.title == DEMO_PROJECT_TITLE
 
-    if include_demo or is_apparel_project:
+    if include_demo or is_preseeded_demo:
         stmt = (
             select(Supplier)
             .where(or_(Supplier.project_id == project_id, Supplier.project_id.is_(None)))
-            .order_by(Supplier.name)
+            .order_by(Supplier.created_at.asc(), Supplier.name.asc())
         )
     else:
         stmt = (
             select(Supplier)
             .where(Supplier.project_id == project_id)
-            .order_by(Supplier.name)
+            .order_by(Supplier.created_at.asc(), Supplier.name.asc())
         )
     return list(db.scalars(stmt).all())
 
@@ -87,6 +95,42 @@ def create_supplier(
     """Create a custom supplier for any manufacturing category and project."""
     if payload.project_id is not None and db.get(Project, payload.project_id) is None:
         raise HTTPException(status_code=404, detail=f"Project {payload.project_id} not found")
+
+    gstin_meta: dict[str, str] = {}
+    badges = [
+        {
+            "label": "Buyer Added",
+            "status": "unverified",
+            "is_demo_data": False,
+            "note": "Added directly by buyer inside SourceRelay.",
+        }
+    ]
+    if payload.gstin and payload.gstin.strip():
+        gstin_res = validate_gstin(payload.gstin)
+        if not gstin_res.valid:
+            raise HTTPException(status_code=400, detail=gstin_res.error or "Invalid GSTIN")
+        gstin_meta = {
+            "gstin": gstin_res.gstin,
+            "gstin_state_code": gstin_res.state_code or "",
+            "gstin_state_name": gstin_res.state_name or "",
+        }
+        badges.append(
+            {
+                "label": "GST Format Valid",
+                "status": "verified",
+                "is_demo_data": False,
+                "note": f"Valid 15-char GSTIN checksum ({gstin_res.state_name}).",
+            }
+        )
+    else:
+        badges.append(
+            {
+                "label": "GST Unverified",
+                "status": "unverified",
+                "is_demo_data": False,
+                "note": "GSTIN not yet provided or verified.",
+            }
+        )
 
     slug_base = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "supplier"
     slug = f"{slug_base[:60]}-{uuid4().hex[:6]}"
@@ -103,23 +147,130 @@ def create_supplier(
             "Buyer-added supplier profile for this sourcing project — verify GST "
             "and factory credentials independently before placing purchase orders."
         ),
-        verification_badges=[
-            {
-                "label": "Buyer Added",
-                "status": "verified_demo",
-                "is_demo_data": True,
-                "note": "Added directly by buyer inside SourceRelay.",
-            }
-        ],
+        verification_badges=badges,
+        credibility_profile=default_credibility_profile(
+            supplier_type=payload.supplier_type,
+            gstin=gstin_meta.get("gstin"),
+            gstin_valid_checksum=bool(gstin_meta.get("gstin")),
+            iec_status="unverified",
+        ),
         profile_metadata={
             "is_demo_data": False,
+            "source_type": "buyer_added",
+            "preferred_language": payload.preferred_language,
             "primary_contact_language": payload.preferred_language,
+            **gstin_meta,
         },
     )
     db.add(supplier)
     db.commit()
     db.refresh(supplier)
     return supplier
+
+
+@router.post(
+    "/projects/{project_id}/suppliers/discover",
+    response_model=SupplierDiscoverResponse,
+)
+def discover_project_suppliers(
+    project_id: UUID,
+    payload: SupplierDiscoverRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    """
+    Discover real Indian suppliers for the active ProjectSpec via Tavily (or ddgs
+    fallback) + single-batch `sarvam-105b` extraction, cached in PostgreSQL.
+    """
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+
+    force_refresh = payload.force_refresh if payload else False
+    try:
+        result = discover_suppliers_for_project(
+            db,
+            project,
+            force_refresh=force_refresh,
+        )
+        db.commit()
+        for sup in result["suppliers"]:
+            db.refresh(sup)
+        return result
+    except Exception as exc:
+        db.rollback()
+        raise _map_error(exc) from exc
+
+
+@router.post(
+    "/suppliers/{supplier_id}/credibility/check",
+    response_model=SupplierCredibilityCheckResponse,
+)
+def check_supplier_credibility(
+    supplier_id: UUID,
+    payload: SupplierCredibilityCheckRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    """
+    Run 1 focused web search (Tavily/ddgs, max 5 snippets) + 1 batched
+    `sarvam-105b` call for trade expos, export councils (AEPC, FIEO, EEPC,
+    Bharat Tex), and certification claims, cached in PostgreSQL.
+    """
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail=f"Supplier {supplier_id} not found")
+
+    force_refresh = payload.force_refresh if payload else False
+    try:
+        result = check_supplier_public_credibility(
+            db,
+            supplier,
+            force_refresh=force_refresh,
+        )
+        db.commit()
+        db.refresh(supplier)
+        return result
+    except Exception as exc:
+        db.rollback()
+        raise _map_error(exc) from exc
+
+
+@router.delete("/projects/{project_id}/suppliers/{supplier_id}")
+def remove_project_supplier(
+    project_id: UUID,
+    supplier_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Remove a project-scoped (discovered or buyer-added) supplier from the shortlist."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail=f"Supplier {supplier_id} not found")
+    if supplier.project_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Demo Preset suppliers cannot be removed from the global dataset.",
+        )
+    if supplier.project_id != project_id:
+        raise HTTPException(status_code=404, detail="Supplier does not belong to this project")
+
+    sup_name = supplier.name
+    db.delete(supplier)
+    db.flush()
+    db.add(
+        AuditEvent(
+            project_id=project_id,
+            event_type="supplier_removed",
+            actor="buyer",
+            summary=f"Removed supplier '{sup_name}' from project shortlist.",
+            payload={"supplier_id": str(supplier_id), "supplier_name": sup_name},
+        )
+    )
+    recompute_project_compliance(db, project)
+    db.commit()
+    return {"deleted": True, "supplier_id": str(supplier_id)}
 
 
 @router.post(

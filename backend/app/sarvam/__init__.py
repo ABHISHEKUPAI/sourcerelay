@@ -23,6 +23,8 @@ from app.sarvam.reasoning import (
     RagAnswerResult,
     answer_project_rag,
     explain_deviations_and_draft_clarification,
+    extract_credibility_signals_batch,
+    extract_supplier_candidates_batch,
     extract_terms_from_text,
     parse_buyer_intake,
 )
@@ -30,6 +32,7 @@ from app.sarvam.saaras import TranscriptionResult, transcribe_audio
 from app.sarvam.vision_extract import (
     DocumentExtractionResult,
     DocumentParseResult,
+    extract_certificate_from_document,
     extract_quotation_from_document,
     parse_document_layout,
 )
@@ -51,7 +54,10 @@ __all__ = [
     "embed_documents",
     "embed_query",
     "explain_deviations_and_draft_clarification",
+    "extract_certificate_from_document",
+    "extract_credibility_signals_batch",
     "extract_quotation_from_document",
+    "extract_supplier_candidates_batch",
     "extract_terms_from_text",
     "inspect_untrusted_text",
     "parse_buyer_intake",

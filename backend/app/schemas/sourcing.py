@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MISSING_VALUE: Literal["missing"] = "missing"
 
@@ -126,16 +126,107 @@ class ProductSpecRead(BaseModel):
     created_at: datetime
 
 
+SupplierDiscoveryType = Literal[
+    "Direct Manufacturer",
+    "Exporter",
+    "Trading Company",
+    "Unverified",
+]
+
+
 class VerificationBadge(BaseModel):
     """
-    Explicitly marked demonstration verification badge.
-    `is_demo_data` is locked to True so demo data is never presented as a live audit.
+    Verification / provenance badge.
+    Demo suppliers carry `is_demo_data=True`; live web-discovered suppliers carry
+    `is_demo_data=False` with honest evidence statuses (`public_listing`, `unverified`, `pending`).
     """
 
     label: str
-    status: Literal["verified_demo", "pending_demo", "unverified_demo"]
-    is_demo_data: Literal[True] = True
-    note: str
+    status: Literal[
+        "verified_demo",
+        "pending_demo",
+        "unverified_demo",
+        "public_listing",
+        "unverified",
+        "pending",
+        "verified",
+    ]
+    is_demo_data: bool = False
+    note: str = ""
+
+
+class SupplierCandidate(BaseModel):
+    """Structured supplier candidate extracted in one batch from web search snippets."""
+
+    name: str = Field(min_length=1, max_length=200)
+    city: str | None = None
+    state: str | None = None
+    supplier_type: SupplierDiscoveryType = "Unverified"
+    claimed_capabilities: str = ""
+    source_url: str
+    source_domain: str
+    estimated_moq: int | None = None
+
+
+VerificationTier = Literal["public_source", "demo_preset", "supplier_declared"]
+
+
+class CredibilityLegalIdentity(BaseModel):
+    gstin: str | None = None
+    gstin_valid_checksum: bool = False
+    iec_status: str = "unverified"
+    entity_type: str = "unverified"
+
+
+class CredibilityExpoCouncil(BaseModel):
+    name: str
+    year_or_status: str
+    source_url: str | None = None
+    verification_tier: VerificationTier = "public_source"
+
+
+class CredibilityCertification(BaseModel):
+    cert_type: str
+    cert_number: str | None = None
+    issuer: str | None = None
+    entity_name_on_cert: str | None = None
+    expiry_date: str | None = None
+    is_expired: bool = False
+    entity_name_matches_supplier: bool | None = None
+    source_artifact_id: str | None = None
+    filename: str | None = None
+    verification_tier: str = "uploaded_artifact"
+    status: str | None = None
+
+
+class CredibilityPhysicalVerification(BaseModel):
+    factory_audit_status: str = "pending_third_party"
+    recommended_agencies: list[str] = Field(
+        default_factory=lambda: ["SGS", "Intertek", "QIMA"]
+    )
+
+
+class CredibilityProfile(BaseModel):
+    legal_identity: CredibilityLegalIdentity = Field(
+        default_factory=CredibilityLegalIdentity
+    )
+    expos_and_councils: list[CredibilityExpoCouncil] = Field(default_factory=list)
+    certifications: list[CredibilityCertification] = Field(default_factory=list)
+    physical_verification: CredibilityPhysicalVerification = Field(
+        default_factory=CredibilityPhysicalVerification
+    )
+    public_check_cached_at: str | None = None
+    public_check_provider: str | None = None
+    public_check_query: str | None = None
+    public_check_notes: str | None = None
+
+
+class SupplierCredibilityCheckRequest(BaseModel):
+    force_refresh: bool = False
+
+
+class SupplierDiscoverRequest(BaseModel):
+    force_refresh: bool = False
 
 
 class SupplierCreate(BaseModel):
@@ -145,9 +236,10 @@ class SupplierCreate(BaseModel):
         "direct_manufacturer"
     )
     preferred_language: Literal["hi", "ta", "gu", "en"] = "hi"
-    stated_moq: int = Field(default=500, ge=1)
+    stated_moq: int | None = Field(default=500, ge=1)
     project_id: UUID | None = None
     specialties: list[str] = Field(default_factory=list)
+    gstin: str | None = Field(default=None, max_length=20)
 
 
 class SupplierRead(BaseModel):
@@ -158,14 +250,96 @@ class SupplierRead(BaseModel):
     slug: str
     name: str
     cluster: str
-    supplier_type: Literal["direct_manufacturer", "trading_company"]
+    supplier_type: str
     languages: list[str]
     specialties: list[str]
-    stated_moq: int
+    stated_moq: int | None = None
     demo_disclaimer: str
     verification_badges: list[VerificationBadge]
     profile_metadata: dict[str, Any]
+    credibility_profile: dict[str, Any] = Field(default_factory=dict)
+    source_type: str | None = None
+    discovered_at: str | None = None
+    source_url: str | None = None
+    source_domain: str | None = None
+    preferred_language: str | None = None
+    claimed_capabilities: str | None = None
     created_at: datetime
+
+    @model_validator(mode="after")
+    def populate_discovery_fields(self) -> "SupplierRead":
+        meta = self.profile_metadata or {}
+        if self.source_type is None:
+            self.source_type = meta.get("source_type")
+        if self.discovered_at is None:
+            self.discovered_at = meta.get("discovered_at")
+        if self.source_url is None:
+            self.source_url = meta.get("source_url")
+        if self.source_domain is None:
+            self.source_domain = meta.get("source_domain")
+        if self.preferred_language is None:
+            self.preferred_language = (
+                meta.get("preferred_language")
+                or meta.get("primary_contact_language")
+                or (self.languages[0] if self.languages else None)
+            )
+        if self.claimed_capabilities is None:
+            self.claimed_capabilities = meta.get("claimed_capabilities")
+
+        raw_cred = dict(self.credibility_profile or {})
+        raw_legal = dict(raw_cred.get("legal_identity") or {})
+        if not raw_legal:
+            gstin_val = meta.get("gstin")
+            has_valid_gstin_badge = any(
+                (b.label if isinstance(b, VerificationBadge) else b.get("label"))
+                == "GST Format Valid"
+                for b in (self.verification_badges or [])
+            )
+            raw_legal = {
+                "gstin": gstin_val,
+                "gstin_valid_checksum": bool(gstin_val and has_valid_gstin_badge),
+                "iec_status": "unverified",
+                "entity_type": self.supplier_type,
+            }
+        else:
+            raw_legal.setdefault("gstin", meta.get("gstin"))
+            raw_legal.setdefault("gstin_valid_checksum", False)
+            raw_legal.setdefault("iec_status", "unverified")
+            raw_legal.setdefault("entity_type", self.supplier_type)
+
+        raw_phys = dict(raw_cred.get("physical_verification") or {})
+        raw_phys.setdefault("factory_audit_status", "pending_third_party")
+        raw_phys.setdefault("recommended_agencies", ["SGS", "Intertek", "QIMA"])
+
+        self.credibility_profile = {
+            "legal_identity": raw_legal,
+            "expos_and_councils": list(raw_cred.get("expos_and_councils") or []),
+            "certifications": list(raw_cred.get("certifications") or []),
+            "physical_verification": raw_phys,
+            "public_check_cached_at": raw_cred.get("public_check_cached_at"),
+            "public_check_provider": raw_cred.get("public_check_provider"),
+            "public_check_query": raw_cred.get("public_check_query"),
+            "public_check_notes": raw_cred.get("public_check_notes"),
+        }
+        return self
+
+
+class SupplierCredibilityCheckResponse(BaseModel):
+    supplier_id: UUID
+    cached: bool
+    search_provider: str | None = None
+    search_query: str | None = None
+    credibility_profile: dict[str, Any]
+    supplier: SupplierRead
+
+
+class SupplierDiscoverResponse(BaseModel):
+    project_id: UUID
+    cached: bool
+    search_provider: str | None = None
+    search_query: str | None = None
+    discovered_count: int
+    suppliers: list[SupplierRead]
 
 
 class ExtractedQuoteFields(BaseModel):
@@ -221,6 +395,7 @@ class DeviationRead(BaseModel):
         "evidence_missing",
         "contradiction",
         "security_guardrail",
+        "credibility",
     ]
     field_name: str
     severity: Literal["critical", "warning", "info"]

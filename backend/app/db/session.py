@@ -76,6 +76,8 @@ def init_db() -> None:
     # Lightweight idempotent column migrations for existing local databases.
     migrations = [
         "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS project_id UUID REFERENCES projects(id) ON DELETE CASCADE",
+        "ALTER TABLE suppliers ALTER COLUMN stated_moq DROP NOT NULL",
+        "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS credibility_profile JSONB NOT NULL DEFAULT '{}'::jsonb",
         "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS spec_version INTEGER NOT NULL DEFAULT 1",
         "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS is_revision BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS superseded_by_id UUID",

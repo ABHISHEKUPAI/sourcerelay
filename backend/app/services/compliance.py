@@ -15,7 +15,9 @@ Strict Overall Status Rules:
 - `non_compliant`: >= 1 critical deviation, contradiction, or quarantined injection.
 """
 
+import calendar
 from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
 import re
 from typing import Any
 
@@ -626,6 +628,298 @@ def _evaluate_technical_item(
     return None, False, False
 
 
+_LEGAL_ENTITY_SUFFIXES: set[str] = {
+    "pvt",
+    "private",
+    "ltd",
+    "limited",
+    "llp",
+    "inc",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "llc",
+    "plc",
+    "gmbh",
+}
+
+_DATE_FORMATS_FULL: tuple[str, ...] = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%d-%m-%Y",
+    "%d/%m/%Y",
+    "%d.%m.%Y",
+    "%d %b %Y",
+    "%d %B %Y",
+    "%d-%b-%Y",
+    "%d-%B-%Y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%b %d %Y",
+    "%B %d %Y",
+)
+
+_DATE_FORMATS_MONTH: tuple[str, ...] = (
+    "%Y-%m",
+    "%Y/%m",
+    "%m/%Y",
+    "%m-%Y",
+    "%b %Y",
+    "%B %Y",
+    "%b-%Y",
+    "%B-%Y",
+)
+
+
+def parse_certificate_expiry_date(raw_date: Any) -> date | None:
+    """
+    Deterministically parse a certificate expiry date string into a `date`.
+    Month-only formats resolve to the last calendar day of that month.
+    """
+    if _is_missing(raw_date) or isinstance(raw_date, bool):
+        return None
+    if isinstance(raw_date, datetime):
+        return raw_date.date()
+    if isinstance(raw_date, date):
+        return raw_date
+
+    text = re.sub(r"\s+", " ", str(raw_date).strip())
+    # Strip ordinal suffixes like "31st Dec 2025" -> "31 Dec 2025"
+    text = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", text, flags=re.IGNORECASE)
+
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        pass
+
+    for fmt in _DATE_FORMATS_FULL:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+
+    for fmt in _DATE_FORMATS_MONTH:
+        try:
+            dt = datetime.strptime(text, fmt)
+            last_day = calendar.monthrange(dt.year, dt.month)[1]
+            return date(dt.year, dt.month, last_day)
+        except ValueError:
+            continue
+
+    return None
+
+
+def is_certificate_expired(
+    expiry_date: Any,
+    *,
+    reference_date: date | None = None,
+) -> bool:
+    """Return True strictly when `expiry_date` parses to a calendar date in the past."""
+    parsed = parse_certificate_expiry_date(expiry_date)
+    if parsed is None:
+        return False
+    today = reference_date or datetime.now(timezone.utc).date()
+    return parsed < today
+
+
+def _normalize_company_tokens(name: str) -> list[str]:
+    cleaned = str(name or "").lower().strip()
+    cleaned = re.sub(r"\bm\s*/\s*s\.?\b", " ", cleaned)
+    cleaned = cleaned.replace("&", " and ")
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", cleaned)
+    tokens = [tok for tok in cleaned.split() if tok and tok not in _LEGAL_ENTITY_SUFFIXES]
+    return tokens
+
+
+def certificate_entity_matches(entity_name_on_cert: Any, supplier_name: str) -> bool:
+    """
+    Deterministically compare `entity_name_on_cert` against `supplier_name`,
+    normalizing punctuation, case, and corporate suffixes (Pvt. Ltd., Co., LLP)
+    while catching unrelated third-party/subcontractor factory names.
+    """
+    if _is_missing(entity_name_on_cert) or _is_missing(supplier_name):
+        return False
+
+    cert_tokens = _normalize_company_tokens(str(entity_name_on_cert))
+    sup_tokens = _normalize_company_tokens(supplier_name)
+    if not cert_tokens or not sup_tokens:
+        return False
+
+    if cert_tokens == sup_tokens:
+        return True
+
+    cert_set = set(cert_tokens)
+    sup_set = set(sup_tokens)
+
+    # Allow clean parent/short-form subset only when >=2 distinctive tokens overlap
+    # and cover at least 60% of the longer name's meaningful tokens.
+    if cert_set.issubset(sup_set) or sup_set.issubset(cert_set):
+        overlap = len(cert_set & sup_set)
+        longer = max(len(cert_set), len(sup_set))
+        if overlap >= 2 and (overlap / longer) >= 0.6:
+            return True
+        if longer == 1 and overlap == 1:
+            return True
+
+    return False
+
+
+def evaluate_certificates(
+    *,
+    supplier_name: str,
+    cert_artifacts: list[dict[str, Any]],
+    credibility_profile: dict[str, Any] | None = None,
+    reference_date: date | None = None,
+) -> list[ComplianceDeviation]:
+    """
+    Deterministic certificate verification rules:
+    1. `CERT_EXPIRED`: `expiry_date` is in the past.
+    2. `CERT_ENTITY_MISMATCH`: `entity_name_on_cert` does not match supplier's legal name.
+    """
+    deviations: list[ComplianceDeviation] = []
+    ref_day = reference_date or datetime.now(timezone.utc).date()
+
+    records: list[dict[str, Any]] = []
+    seen_artifact_ids: set[str] = set()
+
+    for art in cert_artifacts:
+        art_id = str(art.get("id") or "")
+        if art_id:
+            seen_artifact_ids.add(art_id)
+        fields = art.get("extracted_fields") or {}
+        refs = art.get("evidence_refs") or {}
+        records.append(
+            {
+                "cert_type": fields.get("cert_type", MISSING_VALUE),
+                "cert_number": fields.get("cert_number", MISSING_VALUE),
+                "issuer": fields.get("issuer", MISSING_VALUE),
+                "entity_name_on_cert": fields.get("entity_name_on_cert", MISSING_VALUE),
+                "expiry_date": fields.get("expiry_date", MISSING_VALUE),
+                "status": None,
+                "filename": art.get("filename", "certificate.pdf"),
+                "evidence_refs": refs,
+                "raw_fields": fields,
+            }
+        )
+
+    for cert in (credibility_profile or {}).get("certifications") or []:
+        if not isinstance(cert, dict):
+            continue
+        src_id = str(cert.get("source_artifact_id") or "")
+        if src_id and src_id in seen_artifact_ids:
+            continue
+        records.append(
+            {
+                "cert_type": cert.get("cert_type", MISSING_VALUE),
+                "cert_number": cert.get("cert_number", MISSING_VALUE),
+                "issuer": cert.get("issuer", MISSING_VALUE),
+                "entity_name_on_cert": cert.get("entity_name_on_cert", MISSING_VALUE),
+                "expiry_date": cert.get("expiry_date", MISSING_VALUE),
+                "status": cert.get("status"),
+                "filename": cert.get("filename") or "credibility_dossier",
+                "evidence_refs": {},
+                "raw_fields": cert,
+            }
+        )
+
+    for rec in records:
+        if str(rec.get("status") or "").lower() == "pending":
+            continue
+
+        cert_type = str(rec.get("cert_type") or "Certificate")
+        if _is_missing(cert_type):
+            cert_type = "Compliance Certificate"
+        cert_num = rec.get("cert_number")
+        cert_label = (
+            f"{cert_type} #{cert_num}"
+            if not _is_missing(cert_num)
+            else cert_type
+        )
+        filename = str(rec.get("filename") or "certificate.pdf")
+        refs = rec.get("evidence_refs") or {}
+
+        expiry_raw = rec.get("expiry_date")
+        if not _is_missing(expiry_raw) and is_certificate_expired(
+            expiry_raw, reference_date=ref_day
+        ):
+            ev = (
+                [refs["expiry_date"]]
+                if isinstance(refs, dict) and isinstance(refs.get("expiry_date"), dict)
+                else (
+                    [
+                        {
+                            "document_name": filename,
+                            "page": 1,
+                            "audio_timestamp": None,
+                            "bbox": None,
+                            "raw_snippet": f"{cert_label} expiry: {expiry_raw}",
+                            "confidence": 0.9,
+                        }
+                    ]
+                    if filename != "credibility_dossier"
+                    else []
+                )
+            )
+            deviations.append(
+                ComplianceDeviation(
+                    axis="credibility",
+                    field_name="cert_expiry",
+                    severity="warning",
+                    expected_value=f"Valid after {ref_day.isoformat()}",
+                    observed_value=f"{cert_type}: expired {expiry_raw}"[:255],
+                    rule_code="CERT_EXPIRED",
+                    explanation=(
+                        f"Compliance certificate `{cert_label}` expired on "
+                        f"`{expiry_raw}` (checked against {ref_day.isoformat()})."
+                    ),
+                    evidence=ev,
+                )
+            )
+
+        entity_raw = rec.get("entity_name_on_cert")
+        if not _is_missing(entity_raw) and not certificate_entity_matches(
+            entity_raw, supplier_name
+        ):
+            ev = (
+                [refs["entity_name_on_cert"]]
+                if isinstance(refs, dict)
+                and isinstance(refs.get("entity_name_on_cert"), dict)
+                else (
+                    [
+                        {
+                            "document_name": filename,
+                            "page": 1,
+                            "audio_timestamp": None,
+                            "bbox": None,
+                            "raw_snippet": f"Certificate holder: {entity_raw}",
+                            "confidence": 0.9,
+                        }
+                    ]
+                    if filename != "credibility_dossier"
+                    else []
+                )
+            )
+            deviations.append(
+                ComplianceDeviation(
+                    axis="credibility",
+                    field_name="cert_entity_name",
+                    severity="warning",
+                    expected_value=supplier_name[:255],
+                    observed_value=str(entity_raw)[:255],
+                    rule_code="CERT_ENTITY_MISMATCH",
+                    explanation=(
+                        f"Certificate `{cert_label}` is issued to `{entity_raw}`, "
+                        f"which does not match supplier legal name `{supplier_name}` "
+                        "(possible third-party or subcontractor certificate reuse)."
+                    ),
+                    evidence=ev,
+                )
+            )
+
+    return deviations
+
+
 def evaluate_supplier_compliance(
     *,
     supplier_id: str,
@@ -635,6 +929,8 @@ def evaluate_supplier_compliance(
     spec_data: dict[str, Any],
     artifacts: list[dict[str, Any]],
     fx_rates: dict[str, float] | None = None,
+    credibility_profile: dict[str, Any] | None = None,
+    reference_date: date | None = None,
 ) -> SupplierComplianceReport:
     """
     Evaluate one supplier deterministically with strict 3-state status semantics:
@@ -660,6 +956,12 @@ def evaluate_supplier_compliance(
     ]
     active_safe_artifacts = [
         a for a in safe_artifacts if not a.get("superseded_by_id")
+    ]
+    active_cert_artifacts = [
+        a for a in active_safe_artifacts if a.get("artifact_type") == "certificate"
+    ]
+    active_quote_artifacts = [
+        a for a in active_safe_artifacts if a.get("artifact_type") != "certificate"
     ]
 
     for flagged in flagged_artifacts:
@@ -690,24 +992,34 @@ def evaluate_supplier_compliance(
             )
         )
 
+    # Deterministic certificate verification (CERT_EXPIRED / CERT_ENTITY_MISMATCH)
+    deviations.extend(
+        evaluate_certificates(
+            supplier_name=supplier_name,
+            cert_artifacts=active_cert_artifacts,
+            credibility_profile=credibility_profile,
+            reference_date=reference_date,
+        )
+    )
+
     merged_comm, merged_tech, evidence_map = _merge_latest_fields(
-        active_safe_artifacts, technical_keys
+        active_quote_artifacts, technical_keys
     )
 
     quoted_versions = sorted(
-        {int(a.get("spec_version") or 1) for a in active_safe_artifacts}
+        {int(a.get("spec_version") or 1) for a in active_quote_artifacts}
     )
-    is_stale_spec = bool(active_safe_artifacts) and all(
+    is_stale_spec = bool(active_quote_artifacts) and all(
         v < spec_version for v in quoted_versions
     )
 
-    # 1. Cross-source contradictions across active (non-superseded) safe artifacts
+    # 1. Cross-source contradictions across active (non-superseded) safe quote artifacts
     contradictions = detect_cross_artifact_contradictions(
-        active_safe_artifacts, technical_specs
+        active_quote_artifacts, technical_specs
     )
     deviations.extend(contradictions)
 
-    if not active_safe_artifacts:
+    if not active_quote_artifacts:
         all_expected = list(UNIVERSAL_COMMERCIAL_FIELDS) + technical_keys
         critical_count = sum(1 for d in deviations if d.severity == "critical")
         status_str = (
@@ -729,7 +1041,7 @@ def evaluate_supplier_compliance(
             technical_values={k: MISSING_VALUE for k in technical_keys},
             evidence_summary={
                 "artifact_count": len(artifacts),
-                "safe_artifact_count": 0,
+                "safe_artifact_count": len(active_safe_artifacts),
                 "fields_verified_count": 0,
                 "fields_missing_count": len(all_expected),
                 "missing_field_names": all_expected,

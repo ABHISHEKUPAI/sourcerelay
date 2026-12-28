@@ -67,6 +67,58 @@ DEMO_SUPPLIERS: list[dict] = [
             "export_ports": ["Chennai", "Tuticorin"],
             "primary_contact_language": "hi",
         },
+        "credibility_profile": {
+            "legal_identity": {
+                "gstin": "33AAACK4821F1Z0",
+                "gstin_valid_checksum": True,
+                "iec_status": "registered_demo",
+                "entity_type": "direct_manufacturer",
+            },
+            "expos_and_councils": [
+                {
+                    "name": "AEPC (Apparel Export Promotion Council)",
+                    "year_or_status": "Active Member (Demo Preset)",
+                    "source_url": "https://www.aepcindia.com",
+                    "verification_tier": "demo_preset",
+                },
+                {
+                    "name": "Bharat Tex",
+                    "year_or_status": "Exhibitor 2025 (Demo Preset)",
+                    "source_url": "https://www.bharat-tex.com",
+                    "verification_tier": "demo_preset",
+                },
+            ],
+            "certifications": [
+                {
+                    "cert_type": "GOTS (Global Organic Textile Standard)",
+                    "cert_number": "DEMO-GOTS-88412",
+                    "issuer": "Control Union (Demo Preset)",
+                    "entity_name_on_cert": "Kaveri Knitwear Mills Pvt. Ltd.",
+                    "expiry_date": "2027-08-31",
+                    "is_expired": False,
+                    "entity_name_matches_supplier": True,
+                    "source_artifact_id": None,
+                    "verification_tier": "demo_preset",
+                    "status": "valid",
+                },
+                {
+                    "cert_type": "ISO 9001:2015",
+                    "cert_number": "DEMO-ISO-9001-3319",
+                    "issuer": "TUV SUD (Demo Preset)",
+                    "entity_name_on_cert": "Kaveri Knitwear Mills Pvt. Ltd.",
+                    "expiry_date": "2027-11-15",
+                    "is_expired": False,
+                    "entity_name_matches_supplier": True,
+                    "source_artifact_id": None,
+                    "verification_tier": "demo_preset",
+                    "status": "valid",
+                },
+            ],
+            "physical_verification": {
+                "factory_audit_status": "pending_third_party",
+                "recommended_agencies": ["SGS", "Intertek", "QIMA"],
+            },
+        },
     },
     {
         "slug": "noyyal-cotton-exports",
@@ -108,6 +160,46 @@ DEMO_SUPPLIERS: list[dict] = [
             "export_ports": ["Chennai", "Cochin"],
             "primary_contact_language": "hi",
         },
+        "credibility_profile": {
+            "legal_identity": {
+                "gstin": "33AAACN7392L1Z4",
+                "gstin_valid_checksum": True,
+                "iec_status": "registered_demo",
+                "entity_type": "direct_manufacturer",
+            },
+            "expos_and_councils": [
+                {
+                    "name": "Bharat Tex",
+                    "year_or_status": "Exhibitor 2025 (Demo Preset)",
+                    "source_url": "https://www.bharat-tex.com",
+                    "verification_tier": "demo_preset",
+                },
+                {
+                    "name": "FIEO (Federation of Indian Export Organisations)",
+                    "year_or_status": "Member (Demo Preset)",
+                    "source_url": "https://www.fieo.org",
+                    "verification_tier": "demo_preset",
+                },
+            ],
+            "certifications": [
+                {
+                    "cert_type": "ISO 9001:2015",
+                    "cert_number": "Renewal Pending (Demo Preset)",
+                    "issuer": "Bureau Veritas (Demo Preset)",
+                    "entity_name_on_cert": "Noyyal Cotton Exports",
+                    "expiry_date": None,
+                    "is_expired": False,
+                    "entity_name_matches_supplier": True,
+                    "source_artifact_id": None,
+                    "verification_tier": "demo_preset",
+                    "status": "pending",
+                },
+            ],
+            "physical_verification": {
+                "factory_audit_status": "pending_third_party",
+                "recommended_agencies": ["SGS", "Intertek", "QIMA"],
+            },
+        },
     },
     {
         "slug": "deccan-apparel-sourcing",
@@ -148,6 +240,33 @@ DEMO_SUPPLIERS: list[dict] = [
             "monthly_capacity_units": 25000,
             "export_ports": ["Chennai", "Nhava Sheva"],
             "primary_contact_language": "en",
+        },
+        "credibility_profile": {
+            "legal_identity": {
+                "gstin": "33AAACD1954M1ZO",
+                "gstin_valid_checksum": True,
+                "iec_status": "unverified",
+                "entity_type": "trading_company",
+            },
+            "expos_and_councils": [],
+            "certifications": [
+                {
+                    "cert_type": "OEKO-TEX Standard 100",
+                    "cert_number": "DEMO-OEKO-2022-419",
+                    "issuer": "Hohenstein (Demo Preset)",
+                    "entity_name_on_cert": "Sri Murugan Knitting Mills",
+                    "expiry_date": "2024-06-30",
+                    "is_expired": True,
+                    "entity_name_matches_supplier": False,
+                    "source_artifact_id": None,
+                    "verification_tier": "demo_preset",
+                    "status": "expired",
+                },
+            ],
+            "physical_verification": {
+                "factory_audit_status": "pending_third_party",
+                "recommended_agencies": ["SGS", "Intertek", "QIMA"],
+            },
         },
     },
 ]

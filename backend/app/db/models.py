@@ -147,7 +147,7 @@ class Supplier(Base):
     supplier_type: Mapped[str] = mapped_column(String(40), nullable=False)
     languages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     specialties: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
-    stated_moq: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
+    stated_moq: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     # Mandatory transparency label so curated demo profiles are never mistaken for live audits
     demo_disclaimer: Mapped[str] = mapped_column(
         String(300),
@@ -161,6 +161,9 @@ class Supplier(Base):
         JSONB, nullable=False, default=list
     )
     profile_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    credibility_profile: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
@@ -236,7 +239,7 @@ class Deviation(Base):
         index=True,
     )
     spec_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    # Multi-axis classification: technical | commercial | evidence_missing | contradiction | security_guardrail
+    # Multi-axis classification: technical | commercial | evidence_missing | contradiction | security_guardrail | credibility
     axis: Mapped[str] = mapped_column(String(32), nullable=False)
     field_name: Mapped[str] = mapped_column(String(80), nullable=False)
     severity: Mapped[str] = mapped_column(String(24), nullable=False)
