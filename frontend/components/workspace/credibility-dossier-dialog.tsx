@@ -59,7 +59,7 @@ function tierBadge(tier?: string) {
       return (
         <Badge
           variant="outline"
-          className="border-zinc-300 bg-zinc-100 text-[10px] font-medium text-zinc-800"
+          className="border-border bg-secondary text-[10px] font-medium text-foreground"
         >
           Uploaded PDF
         </Badge>
@@ -68,7 +68,7 @@ function tierBadge(tier?: string) {
       return (
         <Badge
           variant="outline"
-          className="border-zinc-200 bg-zinc-50 text-[10px] font-medium text-zinc-600"
+          className="border-border bg-secondary/50 text-[10px] font-medium text-muted-foreground"
         >
           Demo Preset
         </Badge>
@@ -165,24 +165,24 @@ export function CredibilityDossierDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto bg-white p-6 sm:max-w-2xl">
-        <DialogHeader className="space-y-1.5 border-b border-zinc-200 pb-4">
+      <DialogContent className="max-h-[85vh] overflow-y-auto bg-card p-6 sm:max-w-2xl">
+        <DialogHeader className="space-y-1.5 border-b border-border pb-4">
           <div className="flex flex-wrap items-center gap-2 pr-6">
-            <DialogTitle className="text-base font-semibold text-zinc-900">
+            <DialogTitle className="text-base font-semibold text-foreground">
               {supplier.name}
             </DialogTitle>
             <Badge
               variant="outline"
-              className={`text-[11px] font-medium ${summary.pillClassName}`}
+              className={`font-mono text-[11px] font-medium ${summary.pillClassName}`}
             >
               {summary.pillLabel}
             </Badge>
           </div>
-          <DialogDescription className="text-xs text-zinc-500">
+          <DialogDescription className="text-xs text-muted-foreground">
             {supplier.cluster} · Verification &amp; Credibility Dossier
           </DialogDescription>
           {isDemoPreset && (
-            <p className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] text-zinc-600">
+            <p className="rounded-lg border border-border bg-secondary/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
               {supplier.demo_disclaimer}
             </p>
           )}
@@ -201,27 +201,27 @@ export function CredibilityDossierDialog({
 
         <div className="space-y-5">
           {/* 1. Legal & Export Identity */}
-          <section className="space-y-2.5 rounded-xl border border-zinc-200 p-4">
+          <section className="space-y-2.5 rounded-xl border border-border p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-700">
-                <Building2 className="size-3.5 text-zinc-600" />
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-foreground/85">
+                <Building2 className="size-3.5 text-muted-foreground" />
                 1. Legal &amp; Export Identity
               </h3>
               <Badge
                 variant="outline"
-                className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                className="border-border bg-secondary/50 text-[11px] font-medium text-foreground/85"
               >
                 {formatSupplierType(profile.legal_identity.entity_type)}
               </Badge>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3">
-                <p className="text-[11px] font-medium text-zinc-500">
+              <div className="rounded-lg border border-border bg-secondary/40 p-3">
+                <p className="text-[11px] font-medium text-muted-foreground">
                   GSTIN (15-Char Checksum)
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="font-mono text-xs font-semibold text-zinc-900">
+                  <span className="font-mono text-xs font-semibold text-foreground">
                     {profile.legal_identity.gstin ?? "Not provided"}
                   </span>
                   {profile.legal_identity.gstin_valid_checksum ? (
@@ -243,12 +243,12 @@ export function CredibilityDossierDialog({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3">
-                <p className="text-[11px] font-medium text-zinc-500">
+              <div className="rounded-lg border border-border bg-secondary/40 p-3">
+                <p className="text-[11px] font-medium text-muted-foreground">
                   Import Export Code (IEC)
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-xs font-medium text-zinc-900">
+                  <span className="text-xs font-medium text-foreground">
                     {profile.legal_identity.iec_status === "registered_demo"
                       ? "DGFT IEC Listed"
                       : profile.legal_identity.iec_status === "registered_public"
@@ -285,10 +285,10 @@ export function CredibilityDossierDialog({
           </section>
 
           {/* 2. Expos & Export Councils */}
-          <section className="space-y-3 rounded-xl border border-zinc-200 p-4">
+          <section className="space-y-3 rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-700">
-                <Globe className="size-3.5 text-zinc-600" />
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-foreground/85">
+                <Globe className="size-3.5 text-muted-foreground" />
                 2. Expos &amp; Export Councils
               </h3>
               <div className="flex items-center gap-1.5">
@@ -297,7 +297,7 @@ export function CredibilityDossierDialog({
                     type="button"
                     disabled={checkingPublic}
                     onClick={() => void handlePublicCheck(true)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 underline-offset-4 hover:text-zinc-900 hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                   >
                     <RefreshCw
                       className={`size-3 ${checkingPublic ? "animate-spin" : ""}`}
@@ -309,7 +309,7 @@ export function CredibilityDossierDialog({
                   type="button"
                   size="xs"
                   variant="outline"
-                  className="border-zinc-200"
+                  className="border-border"
                   disabled={checkingPublic}
                   onClick={() => void handlePublicCheck(false)}
                 >
@@ -319,13 +319,13 @@ export function CredibilityDossierDialog({
             </div>
 
             {profile.public_check_notes && (
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-muted-foreground">
                 {profile.public_check_notes}
               </p>
             )}
 
             {profile.expos_and_councils.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-zinc-200 px-3 py-4 text-center text-xs text-zinc-500">
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
                 No trade expo or export council listings recorded yet (AEPC,
                 FIEO, EEPC, Bharat Tex, IHGF). Click &ldquo;Check Public
                 Signals&rdquo; to search.
@@ -335,11 +335,11 @@ export function CredibilityDossierDialog({
                 {profile.expos_and_councils.map((item, idx) => (
                   <div
                     key={`${item.name}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-xs"
                   >
                     <div className="space-y-0.5">
-                      <p className="font-medium text-zinc-900">{item.name}</p>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="font-medium text-foreground">{item.name}</p>
+                      <p className="text-[11px] text-muted-foreground">
                         {item.year_or_status}
                       </p>
                     </div>
@@ -350,7 +350,7 @@ export function CredibilityDossierDialog({
                           href={item.source_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 underline-offset-4 hover:text-zinc-950 hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground/85 underline-offset-4 hover:text-foreground hover:underline"
                         >
                           Source
                           <ExternalLink className="size-3" />
@@ -364,10 +364,10 @@ export function CredibilityDossierDialog({
           </section>
 
           {/* 3. Verified Certificates */}
-          <section className="space-y-3 rounded-xl border border-zinc-200 p-4">
+          <section className="space-y-3 rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-700">
-                <Award className="size-3.5 text-zinc-600" />
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-foreground/85">
+                <Award className="size-3.5 text-muted-foreground" />
                 3. Verified Certificates
               </h3>
               <div>
@@ -382,7 +382,7 @@ export function CredibilityDossierDialog({
                   type="button"
                   size="xs"
                   variant="outline"
-                  className="border-zinc-200"
+                  className="border-border"
                   disabled={uploadingCert}
                   onClick={() => fileInputRef.current?.click()}
                 >
@@ -393,7 +393,7 @@ export function CredibilityDossierDialog({
             </div>
 
             {profile.certifications.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-zinc-200 px-3 py-4 text-center text-xs text-zinc-500">
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
                 No compliance certificates uploaded yet. Upload GOTS, ISO, or
                 OEKO-TEX PDFs to verify expiry and holder entity name.
               </p>
@@ -413,16 +413,16 @@ export function CredibilityDossierDialog({
                       className={`space-y-2 rounded-lg border p-3 text-xs ${
                         hasAlert
                           ? "border-rose-200 bg-rose-50/40"
-                          : "border-zinc-200 bg-white"
+                          : "border-border bg-card"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <p className="font-semibold text-zinc-900">
+                          <p className="font-semibold text-foreground">
                             {cert.cert_type}
                             {cert.cert_number ? ` · #${cert.cert_number}` : ""}
                           </p>
-                          <p className="text-[11px] text-zinc-500">
+                          <p className="text-[11px] text-muted-foreground">
                             Issuer: {cert.issuer ?? "Not specified"}
                           </p>
                         </div>
@@ -471,10 +471,10 @@ export function CredibilityDossierDialog({
                       </div>
 
                       {!isPublicClaim && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-2 text-[11px]">
-                          <span className="text-zinc-600">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-[11px]">
+                          <span className="text-muted-foreground">
                             Holder on cert:{" "}
-                            <strong className="font-medium text-zinc-900">
+                            <strong className="font-medium text-foreground">
                               {cert.entity_name_on_cert ?? "Not stated"}
                             </strong>
                           </span>
@@ -505,10 +505,10 @@ export function CredibilityDossierDialog({
           </section>
 
           {/* 4. Physical Inspection Status */}
-          <section className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4">
+          <section className="space-y-2.5 rounded-xl border border-border bg-secondary/40 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-700">
-                <ClipboardCheck className="size-3.5 text-zinc-600" />
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-foreground/85">
+                <ClipboardCheck className="size-3.5 text-muted-foreground" />
                 4. Physical Inspection Status
               </h3>
               <Badge
@@ -520,7 +520,7 @@ export function CredibilityDossierDialog({
                   : "Pending Third-Party Audit"}
               </Badge>
             </div>
-            <p className="text-xs leading-relaxed text-zinc-600">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               AI extraction and public registry checks cannot verify actual
               factory machinery, production capacity, or working conditions.
               Schedule an independent on-site inspection before releasing
@@ -532,7 +532,7 @@ export function CredibilityDossierDialog({
                   <Badge
                     key={agency}
                     variant="outline"
-                    className="border-zinc-200 bg-white text-[11px] font-medium text-zinc-700"
+                    className="border-border bg-card text-[11px] font-medium text-foreground/85"
                   >
                     {agency}
                   </Badge>

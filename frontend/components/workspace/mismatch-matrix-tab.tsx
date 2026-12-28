@@ -207,7 +207,7 @@ const TONE_CLASSES: Record<CellState["tone"], string> = {
     "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70",
   missing:
     "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70",
-  neutral: "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100",
+  neutral: "border-border bg-secondary/50 text-foreground/85 hover:bg-secondary",
 };
 
 export function MismatchMatrixTab({
@@ -256,14 +256,14 @@ export function MismatchMatrixTab({
 
   return (
     <div className="space-y-6">
-      <Card className="border-zinc-200 bg-white shadow-2xs">
+      <Card className="border-border bg-card shadow-2xs">
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
-              <GitCompare className="size-4 text-zinc-700" />
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+              <GitCompare className="size-4 text-foreground/85" />
               Supplier Comparison
             </CardTitle>
-            <CardDescription className="text-xs text-zinc-500">
+            <CardDescription className="text-xs text-muted-foreground">
               Click any cell to inspect the source PDF excerpt or voice
               recording.
             </CardDescription>
@@ -272,7 +272,7 @@ export function MismatchMatrixTab({
             <Button
               variant="outline"
               size="sm"
-              className="border-zinc-200"
+              className="border-border"
               onClick={() => void handleRecompute()}
               disabled={running}
             >
@@ -291,11 +291,11 @@ export function MismatchMatrixTab({
           )}
 
           {reports.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-zinc-200 p-12 text-center">
-              <p className="text-sm font-medium text-zinc-700">
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border p-12 text-center">
+              <p className="text-sm font-medium text-foreground/85">
                 No supplier quotes uploaded yet
               </p>
-              <p className="max-w-sm text-xs text-zinc-500">
+              <p className="max-w-sm text-xs text-muted-foreground">
                 Upload PDF quotes or voice notes to compare pricing, technical
                 specs, and missing terms side by side.
               </p>
@@ -308,16 +308,16 @@ export function MismatchMatrixTab({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-zinc-200 text-xs font-medium text-zinc-500">
+                  <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     <th className="w-44 py-3 pr-4">Specification</th>
                     {reports.map((rep) => (
                       <th key={rep.supplier_id} className="min-w-44 px-3 py-3">
                         <div className="flex flex-col gap-1">
-                          <span className="font-semibold text-zinc-900">
+                          <span className="font-semibold text-foreground">
                             {rep.supplier_name}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-normal text-zinc-500">
+                            <span className="text-[11px] font-normal text-muted-foreground">
                               {formatSupplierType(rep.supplier_type)}
                               {rep.guardrail_flags_count > 0
                                 ? ` · ${rep.guardrail_flags_count} blocked`
@@ -351,10 +351,10 @@ export function MismatchMatrixTab({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200">
+                <tbody className="divide-y divide-border">
                   {dynamicRows.map((row) => (
                     <tr key={row.key}>
-                      <td className="py-3 pr-4 text-xs font-medium text-zinc-600">
+                      <td className="py-3 pr-4 text-xs font-medium text-muted-foreground">
                         {row.label}
                       </td>
                       {reports.map((rep) => {
@@ -387,7 +387,7 @@ export function MismatchMatrixTab({
                             </button>
                             {row.key === "unit_price_usd" &&
                               rep.commercial_summary.fx_note && (
-                                <p className="mt-1 text-[10px] text-zinc-500">
+                                <p className="mt-1 text-[10px] text-muted-foreground">
                                   {rep.commercial_summary.fx_note}
                                 </p>
                               )}
@@ -412,14 +412,14 @@ export function MismatchMatrixTab({
             return (
               <Card
                 key={`${rep.supplier_id}-highlights`}
-                className="border-zinc-200 bg-white shadow-2xs"
+                className="border-border bg-card shadow-2xs"
               >
                 <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center justify-between text-sm font-semibold text-zinc-900">
+                  <CardTitle className="flex items-center justify-between text-sm font-semibold text-foreground">
                     <span>{rep.supplier_name}</span>
                     <Badge
                       variant="outline"
-                      className="border-zinc-200 text-xs font-normal text-zinc-600"
+                      className="border-border text-xs font-normal text-muted-foreground"
                     >
                       {nonEmpty.length} finding(s)
                     </Badge>
@@ -441,7 +441,7 @@ export function MismatchMatrixTab({
                     return (
                       <div
                         key={`${dev.rule_code}-${dev.field_name}-${idx}`}
-                        className="space-y-1.5 rounded-lg border border-zinc-200 p-3 text-xs"
+                        className="space-y-1.5 rounded-lg border border-border p-3 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
@@ -452,7 +452,7 @@ export function MismatchMatrixTab({
                                   ? "border-rose-200 bg-rose-50 text-rose-700"
                                   : isMissing
                                     ? "border-amber-200 bg-amber-50 text-amber-800"
-                                    : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                                    : "border-border bg-secondary/50 text-foreground/85"
                               }
                             >
                               {dev.axis === "security_guardrail" && (
@@ -460,7 +460,7 @@ export function MismatchMatrixTab({
                               )}
                               {humanizeRule(dev.rule_code)}
                             </Badge>
-                            <span className="font-medium text-zinc-700">
+                            <span className="font-medium text-foreground/85">
                               {humanizeField(dev.field_name)}
                             </span>
                           </div>
@@ -473,13 +473,13 @@ export function MismatchMatrixTab({
                                   artifact: matchedArt,
                                 })
                               }
-                              className="text-[11px] font-medium text-zinc-600 underline-offset-4 hover:text-zinc-900 hover:underline"
+                              className="text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                             >
                               View source
                             </button>
                           )}
                         </div>
-                        <p className="text-zinc-600">{dev.explanation}</p>
+                        <p className="text-muted-foreground">{dev.explanation}</p>
                       </div>
                     );
                   })}

@@ -83,14 +83,14 @@ function FieldLabelWithCitation({
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-1.5">
-        <Label htmlFor={htmlFor} className="text-xs font-medium text-zinc-700">
+        <Label htmlFor={htmlFor} className="text-xs font-medium text-foreground/85">
           {label}
         </Label>
         {snippet && (
           <Tooltip>
             <TooltipTrigger
               render={
-                <span className="inline-flex cursor-help items-center text-zinc-400 hover:text-zinc-700" />
+                <span className="inline-flex cursor-help items-center text-muted-foreground hover:text-foreground" />
               }
             >
               <Info className="size-3.5" />
@@ -289,26 +289,26 @@ export function SpecIntakeTab({
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Left: Multimodal Intake */}
-      <Card className="h-fit border-zinc-200 bg-white shadow-2xs lg:col-span-4">
+      <Card className="h-fit border-border bg-card shadow-2xs lg:col-span-4">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
-            <Sparkles className="size-4 text-zinc-700" />
+          <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <Sparkles className="size-4 text-foreground/85" />
             Update from Brief or File
           </CardTitle>
-          <CardDescription className="text-xs text-zinc-500">
+          <CardDescription className="text-xs text-muted-foreground">
             Paste requirements for any product or drop a voice note, PDF, or
             drawing to build a structured spec.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="intake-text" className="text-xs text-zinc-700">
+            <Label htmlFor="intake-text" className="text-xs text-foreground/85">
               Buyer Requirements
             </Label>
             <Textarea
               id="intake-text"
               rows={4}
-              className="border-zinc-200 text-sm"
+              className="border-border text-sm"
               value={intakeText}
               onChange={(e) => setIntakeText(e.target.value)}
               placeholder="e.g. 5,000 custom corrugated mailer boxes, 3-ply E-flute, min 32 ECT, Pantone 286C print, DDP Pune..."
@@ -319,8 +319,8 @@ export function SpecIntakeTab({
             {...getRootProps()}
             className={`cursor-pointer rounded-lg border border-dashed p-4 text-center transition-colors ${
               isDragActive
-                ? "border-zinc-900 bg-zinc-50"
-                : "border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50/50"
+                ? "border-primary bg-secondary/60"
+                : "border-border hover:border-primary/50 hover:bg-secondary/40"
             }`}
           >
             <input {...getInputProps()} />
@@ -328,24 +328,24 @@ export function SpecIntakeTab({
               {intakeFile ? (
                 <>
                   {intakeModality === "voice" ? (
-                    <Mic className="size-4 text-zinc-700" />
+                    <Mic className="size-4 text-foreground/85" />
                   ) : (
-                    <FileText className="size-4 text-zinc-700" />
+                    <FileText className="size-4 text-foreground/85" />
                   )}
-                  <p className="text-xs font-medium text-zinc-900">
+                  <p className="text-xs font-medium text-foreground">
                     {intakeFile.name}
                   </p>
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-muted-foreground">
                     Drop another file to replace
                   </p>
                 </>
               ) : (
                 <>
-                  <Upload className="size-4 text-zinc-400" />
-                  <p className="text-xs font-medium text-zinc-700">
+                  <Upload className="size-4 text-muted-foreground" />
+                  <p className="text-xs font-medium text-foreground/85">
                     Drop voice note, spec PDF, or image
                   </p>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] text-muted-foreground">
                     Optional · PDF, PNG/JPG, WAV/MP3
                   </p>
                 </>
@@ -366,13 +366,13 @@ export function SpecIntakeTab({
       </Card>
 
       {/* Right: Universal Fields + Dynamic Technical Specs */}
-      <Card className="border-zinc-200 bg-white shadow-2xs lg:col-span-8">
+      <Card className="border-border bg-card shadow-2xs lg:col-span-8">
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div className="space-y-1">
-            <CardTitle className="text-base font-semibold text-zinc-900">
+            <CardTitle className="text-base font-semibold text-foreground">
               Product Specification · v{activeSpec?.version ?? 1}
             </CardTitle>
-            <CardDescription className="text-xs text-zinc-500">
+            <CardDescription className="text-xs text-muted-foreground">
               Universal order details and category-specific technical rules.
             </CardDescription>
           </div>
@@ -402,7 +402,7 @@ export function SpecIntakeTab({
 
           {/* Universal Fields */}
           <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Universal Order Details
             </h3>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -415,7 +415,7 @@ export function SpecIntakeTab({
                 />
                 <Input
                   id="spec-product"
-                  className="border-zinc-200"
+                  className="border-border"
                   value={asInputValue(formState.product_name)}
                   placeholder="Enter product name"
                   onChange={(e) =>
@@ -430,13 +430,13 @@ export function SpecIntakeTab({
               <div className="space-y-1.5">
                 <Label
                   htmlFor="spec-category"
-                  className="text-xs font-medium text-zinc-700"
+                  className="text-xs font-medium text-foreground/85"
                 >
                   Category
                 </Label>
                 <select
                   id="spec-category"
-                  className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                  className="flex h-8 w-full rounded-lg border border-border bg-card px-2.5 text-sm outline-none focus:border-primary"
                   value={
                     CATEGORIES.includes(formState.category)
                       ? formState.category
@@ -469,7 +469,7 @@ export function SpecIntakeTab({
                 <Input
                   id="spec-qty"
                   type="number"
-                  className="border-zinc-200"
+                  className="border-border"
                   value={asInputValue(formState.quantity)}
                   placeholder="e.g. 1000"
                   onChange={(e) =>
@@ -492,7 +492,7 @@ export function SpecIntakeTab({
                 />
                 <Input
                   id="spec-dest"
-                  className="border-zinc-200"
+                  className="border-border"
                   value={asInputValue(formState.destination)}
                   placeholder="London, United Kingdom"
                   onChange={(e) =>
@@ -506,11 +506,11 @@ export function SpecIntakeTab({
             </div>
 
             {/* Collapsible Commercial Targets */}
-            <div className="rounded-lg border border-zinc-200 bg-zinc-50/50">
+            <div className="rounded-lg border border-border bg-secondary/40">
               <button
                 type="button"
                 onClick={() => setShowCommercial((prev) => !prev)}
-                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium text-zinc-700 hover:text-zinc-900"
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium text-foreground/85 hover:text-foreground"
               >
                 <span className="flex items-center gap-2">
                   {showCommercial ? (
@@ -520,13 +520,13 @@ export function SpecIntakeTab({
                   )}
                   Commercial Targets ({commercialMissingCount} missing)
                 </span>
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-[11px] text-muted-foreground">
                   {showCommercial ? "Hide" : "Expand"}
                 </span>
               </button>
 
               {showCommercial && (
-                <div className="grid gap-4 border-t border-zinc-200 p-3.5 sm:grid-cols-3">
+                <div className="grid gap-4 border-t border-border p-3.5 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <FieldLabelWithCitation
                       htmlFor="spec-incoterm"
@@ -536,7 +536,7 @@ export function SpecIntakeTab({
                     />
                     <Input
                       id="spec-incoterm"
-                      className="border-zinc-200 bg-white"
+                      className="border-border bg-card"
                       value={asInputValue(formState.incoterm)}
                       placeholder="CIF / DDP / FOB"
                       onChange={(e) =>
@@ -559,7 +559,7 @@ export function SpecIntakeTab({
                       id="spec-price"
                       type="number"
                       step="0.01"
-                      className="border-zinc-200 bg-white"
+                      className="border-border bg-card"
                       value={asInputValue(formState.target_unit_price_usd)}
                       placeholder="e.g. 4.50"
                       onChange={(e) =>
@@ -583,7 +583,7 @@ export function SpecIntakeTab({
                     <Input
                       id="spec-lead"
                       type="number"
-                      className="border-zinc-200 bg-white"
+                      className="border-border bg-card"
                       value={asInputValue(formState.max_lead_time_days)}
                       placeholder="e.g. 30"
                       onChange={(e) =>
@@ -604,14 +604,14 @@ export function SpecIntakeTab({
           {/* Dynamic Technical Specs */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Technical Specifications ({(formState.technical_specs ?? []).length})
               </h3>
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
-                className="border-zinc-200"
+                className="border-border"
                 onClick={addTechRow}
               >
                 <Plus className="size-3" />
@@ -620,7 +620,7 @@ export function SpecIntakeTab({
             </div>
 
             {(formState.technical_specs ?? []).length === 0 ? (
-              <p className="rounded-lg border border-dashed border-zinc-200 p-4 text-center text-xs text-zinc-500">
+              <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                 No technical specs yet. Click <strong>+ Add Custom Spec</strong>{" "}
                 or parse a brief on the left.
               </p>
@@ -639,7 +639,7 @@ export function SpecIntakeTab({
                   return (
                     <div
                       key={`${item.key}-${idx}`}
-                      className="grid items-end gap-2.5 rounded-lg border border-zinc-200 bg-zinc-50/40 p-3 sm:grid-cols-12"
+                      className="grid items-end gap-2.5 rounded-lg border border-border bg-secondary/50/40 p-3 sm:grid-cols-12"
                     >
                       <div className="space-y-1 sm:col-span-3">
                         <FieldLabelWithCitation
@@ -652,7 +652,7 @@ export function SpecIntakeTab({
                         />
                         <Input
                           id={`tech-label-${idx}`}
-                          className="h-8 border-zinc-200 bg-white text-xs"
+                          className="h-8 border-border bg-card text-xs"
                           value={item.label}
                           placeholder="e.g. ECT Strength"
                           onChange={(e) => {
@@ -673,14 +673,14 @@ export function SpecIntakeTab({
                       <div className="space-y-1 sm:col-span-3">
                         <Label
                           htmlFor={`tech-val-${idx}`}
-                          className="text-xs text-zinc-600"
+                          className="text-xs text-muted-foreground"
                         >
                           Target Value
                         </Label>
                         {item.rule_type === "boolean" ? (
                           <select
                             id={`tech-val-${idx}`}
-                            className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none"
+                            className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs outline-none"
                             value={
                               item.value === true
                                 ? "true"
@@ -708,7 +708,7 @@ export function SpecIntakeTab({
                             id={`tech-val-${idx}`}
                             type={isNumericRule ? "number" : "text"}
                             step="any"
-                            className="h-8 border-zinc-200 bg-white text-xs"
+                            className="h-8 border-border bg-card text-xs"
                             value={
                               item.value === null || item.value === undefined
                                 ? ""
@@ -732,13 +732,13 @@ export function SpecIntakeTab({
                       <div className="space-y-1 sm:col-span-2">
                         <Label
                           htmlFor={`tech-unit-${idx}`}
-                          className="text-xs text-zinc-600"
+                          className="text-xs text-muted-foreground"
                         >
                           Unit
                         </Label>
                         <Input
                           id={`tech-unit-${idx}`}
-                          className="h-8 border-zinc-200 bg-white text-xs"
+                          className="h-8 border-border bg-card text-xs"
                           value={item.unit ?? ""}
                           placeholder="GSM / mm / ECT"
                           onChange={(e) =>
@@ -752,13 +752,13 @@ export function SpecIntakeTab({
                       <div className="space-y-1 sm:col-span-2">
                         <Label
                           htmlFor={`tech-rule-${idx}`}
-                          className="text-xs text-zinc-600"
+                          className="text-xs text-muted-foreground"
                         >
                           Rule
                         </Label>
                         <select
                           id={`tech-rule-${idx}`}
-                          className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none"
+                          className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs outline-none"
                           value={item.rule_type}
                           onChange={(e) =>
                             updateTechRow(idx, {
@@ -779,7 +779,7 @@ export function SpecIntakeTab({
                           <div className="flex-1 space-y-1">
                             <Label
                               htmlFor={`tech-tol-${idx}`}
-                              className="text-xs text-zinc-600"
+                              className="text-xs text-muted-foreground"
                             >
                               ± Tol
                             </Label>
@@ -787,7 +787,7 @@ export function SpecIntakeTab({
                               id={`tech-tol-${idx}`}
                               type="number"
                               step="any"
-                              className="h-8 border-zinc-200 bg-white text-xs"
+                              className="h-8 border-border bg-card text-xs"
                               value={item.tolerance ?? ""}
                               placeholder="0"
                               onChange={(e) =>
@@ -806,7 +806,7 @@ export function SpecIntakeTab({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          className="text-zinc-400 hover:text-rose-600"
+                          className="text-muted-foreground hover:text-rose-600"
                           onClick={() => removeTechRow(idx)}
                           title="Remove specification"
                         >

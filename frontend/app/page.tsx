@@ -4,13 +4,20 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeftRight,
   ArrowRight,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Compass,
+  FileCheck2,
   MapPin,
   Plus,
   Sparkles,
+  Volume2,
 } from "lucide-react";
 
-import { SarvamNavbarBadge } from "@/components/sarvam-navbar-badge";
+import { HowToUseDrawer, TopNavbar } from "@/components/how-to-use-drawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,12 +40,18 @@ const DEMO_SCENARIO_TEXT =
 const PACKAGING_SCENARIO_TEXT =
   "Looking to source 5,000 custom corrugated mailer boxes, 3-ply E-flute kraft board, minimum 32 ECT strength, Pantone 286C exterior print, aqueous moisture coating included, delivered DDP Pune.";
 
+type BridgePreviewStep = "brief_discover" | "language_bridge" | "verify_decide";
+
 export default function OverviewPage() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadingProjects, setLoadingProjects] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
+
+  const [howToOpen, setHowToOpen] = useState<boolean>(false);
+  const [activeBridge, setActiveBridge] =
+    useState<BridgePreviewStep>("brief_discover");
 
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [title, setTitle] = useState("");
@@ -122,66 +135,368 @@ export default function OverviewPage() {
   };
 
   const demoProject = projects[0];
+  const workspaceHref = demoProject ? `/projects/${demoProject.id}` : "#projects";
 
   return (
-    <div className="min-h-screen bg-zinc-50/70">
-      {/* Minimal Top Navbar */}
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold tracking-tight text-zinc-900">
-              SourceRelay
-            </span>
-            <span className="hidden text-xs text-zinc-400 sm:inline">·</span>
-            <span className="hidden text-xs text-zinc-500 sm:inline">
-              Indian Manufacturing Sourcing Intelligence
-            </span>
-          </div>
+    <div className="min-h-screen bg-background text-foreground">
+      <TopNavbar
+        workspaceHref={workspaceHref}
+        onOpenHowToUse={() => setHowToOpen(true)}
+      />
 
-          <div className="flex items-center gap-3">
-            <SarvamNavbarBadge />
-            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
-              <span
-                className={`size-2 rounded-full ${
-                  connected === true
-                    ? "bg-emerald-500"
-                    : connected === false
-                      ? "bg-rose-500"
-                      : "bg-zinc-300"
-                }`}
-              />
-              {connected === true
-                ? "Connected"
-                : connected === false
-                  ? "Offline"
-                  : "Checking"}
-            </span>
-          </div>
-        </div>
-      </header>
+      <main className="mx-auto max-w-6xl px-6">
+        {/* Single-Viewport Hero + Whole-Bridge Interactive Preview */}
+        <section className="grid min-h-[calc(100vh-4.5rem)] items-center gap-10 py-10 lg:grid-cols-12 lg:py-12">
+          {/* Left Column: Editorial Hero */}
+          <div className="space-y-6 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-md border border-border bg-secondary/75 px-3 py-1 font-mono text-[11px] font-medium text-primary">
+              <Sparkles className="size-3" />
+              <span>
+                Global Importers × Indian Manufacturers · Powered by Sarvam AI
+              </span>
+            </div>
 
-      <main className="mx-auto max-w-4xl px-6 py-12">
-        {/* Clean Hero Header */}
-        <div className="mb-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
-              Sourcing Projects
+            <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-[2.85rem]">
+              Source directly from India—in every language, with zero
+              guesswork.
             </h1>
-            <p className="text-sm text-zinc-500">
-              Turn multilingual supplier quotes and voice notes into verified
-              manufacturing decisions.
+
+            <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
+              A one-stop sourcing bridge connecting international buyers with
+              Indian factories, manufacturing clusters, trade expos, and
+              verified quotes—so buyers save 20–30% and local MSMEs grow
+              globally.
             </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {demoProject ? (
+                <Link href={`/projects/${demoProject.id}`}>
+                  <Button
+                    size="lg"
+                    className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+                  >
+                    Open Demo Workspace
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </Link>
+              ) : (
+                <Button
+                  size="lg"
+                  onClick={() => setDialogOpen(true)}
+                  className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+                >
+                  Open Demo Workspace
+                  <ArrowRight className="size-4" />
+                </Button>
+              )}
+
+              <Link href="/ecosystem">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11 rounded-xl border-border bg-card px-5 text-sm font-semibold text-foreground hover:bg-secondary"
+                >
+                  Explore Clusters &amp; Expos
+                </Button>
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-2 font-mono text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="size-3.5 text-primary" />
+                7 Sarvam AI models
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="size-3.5 text-primary" />
+                Deterministic quote &amp; cert checks
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={`size-2 rounded-full ${
+                    connected === true
+                      ? "bg-[#0c7a4b]"
+                      : connected === false
+                        ? "bg-[#c9252c]"
+                        : "bg-muted-foreground/40"
+                  }`}
+                />
+                {connected === true
+                  ? "Workspace Online"
+                  : connected === false
+                    ? "API Offline"
+                    : "Connecting"}
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* Right Column: 3 Interactive "Whole Bridge" Preview Cards */}
+          <div className="lg:col-span-6">
+            <div className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
+              {/* 3-Card Switcher */}
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveBridge("brief_discover")}
+                  className={`rounded-xl border p-3 text-left transition-all ${
+                    activeBridge === "brief_discover"
+                      ? "border-primary bg-secondary/80 text-foreground shadow-2xs"
+                      : "border-border bg-background/70 text-muted-foreground hover:bg-secondary/45"
+                  }`}
+                >
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                    01 · Brief
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">
+                    Discover Factories
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveBridge("language_bridge")}
+                  className={`rounded-xl border p-3 text-left transition-all ${
+                    activeBridge === "language_bridge"
+                      ? "border-primary bg-secondary/80 text-foreground shadow-2xs"
+                      : "border-border bg-background/70 text-muted-foreground hover:bg-secondary/45"
+                  }`}
+                >
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                    02 · Relay
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">
+                    Language Bridge
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveBridge("verify_decide")}
+                  className={`rounded-xl border p-3 text-left transition-all ${
+                    activeBridge === "verify_decide"
+                      ? "border-primary bg-secondary/80 text-foreground shadow-2xs"
+                      : "border-border bg-background/70 text-muted-foreground hover:bg-secondary/45"
+                  }`}
+                >
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                    03 · Verify
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">
+                    Compare &amp; Decide
+                  </p>
+                </button>
+              </div>
+
+              {/* Active Bridge Preview Card */}
+              <div className="mt-4">
+                {activeBridge === "brief_discover" && (
+                  <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">
+                          01 · Brief &amp; Discover
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Turn plain ideas into structured specs &amp; real
+                          Indian manufacturers.
+                        </p>
+                      </div>
+                      <Badge className="rounded-md bg-primary/12 font-mono text-[10px] font-semibold text-primary">
+                        <Compass className="mr-1 size-3" />
+                        Live Cluster Match
+                      </Badge>
+                    </div>
+
+                    <div className="rounded-lg border border-border bg-card p-3">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Buyer Spec (Auto-Structured)
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
+                        <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 text-foreground">
+                          Qty: 1,000 pcs
+                        </span>
+                        <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 text-foreground">
+                          220 GSM · 100% Cotton
+                        </span>
+                        <span className="rounded-md border border-[#d97706]/40 bg-[#d97706]/10 px-2 py-0.5 text-amber-800 dark:text-amber-300">
+                          Incoterm: Missing
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <p className="text-xs font-semibold text-foreground">
+                          Kaveri Knitwear Mills
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          Tiruppur, TN · AEPC Member
+                        </p>
+                        <p className="mt-1.5 font-mono text-[10px] font-semibold text-primary">
+                          Credibility: 3/4 · Direct Mill
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <p className="text-xs font-semibold text-foreground">
+                          Noyyal Cotton Exports
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          Tiruppur, TN · Bharat Tex
+                        </p>
+                        <p className="mt-1.5 font-mono text-[10px] font-semibold text-primary">
+                          Speaks Hindi &amp; Tamil
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeBridge === "language_bridge" && (
+                  <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">
+                          02 · Two-Way Language Bridge
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Buyer stays in English; factory speaks &amp; hears
+                          Hindi, Tamil, or Gujarati.
+                        </p>
+                      </div>
+                      <Badge className="rounded-md bg-primary/12 font-mono text-[10px] font-semibold text-primary">
+                        <ArrowLeftRight className="mr-1 size-3" />
+                        Saaras + Mayura + Bulbul
+                      </Badge>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Factory Voice Note (Hindi → English)
+                          </span>
+                          <span className="font-mono text-[10px] text-primary">
+                            00:00–00:18
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-foreground">
+                          &ldquo;220 GSM combed cotton confirmed at{" "}
+                          <span className="font-mono font-semibold">$4.20</span>
+                          /pc; MOQ is{" "}
+                          <span className="font-mono font-semibold text-[#d97706]">
+                            1,500 pcs
+                          </span>
+                          .&rdquo;
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg border border-primary/35 bg-secondary/65 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-primary">
+                            Approved Buyer Reply (English → Spoken Hindi)
+                          </span>
+                          <Volume2 className="size-3.5 text-primary" />
+                        </div>
+                        <p className="mt-1 text-xs text-foreground">
+                          &ldquo;क्या आप 1,000 पीस और CIF लंदन दर की पुष्टि कर
+                          सकते हैं?&rdquo;
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeBridge === "verify_decide" && (
+                  <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">
+                          03 · Verify &amp; Decide
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          One clear comparison with proof linked to every quote,
+                          spec, and cost.
+                        </p>
+                      </div>
+                      <Badge className="rounded-md bg-primary/12 font-mono text-[10px] font-semibold text-primary">
+                        <FileCheck2 className="mr-1 size-3" />
+                        Source-Linked Proof
+                      </Badge>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="rounded-lg border border-primary/40 bg-secondary/55 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[11px] font-semibold text-primary">
+                            Compliant
+                          </span>
+                          <span className="font-mono text-xs font-bold text-foreground">
+                            $4.35 CIF
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold text-foreground">
+                          Kaveri Knitwear Mills
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          220 GSM · Labels incl. · GOTS valid
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg border border-[#c9252c]/35 bg-[#c9252c]/8 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[11px] font-semibold text-[#c9252c]">
+                            Spec &amp; Fee Alert
+                          </span>
+                          <span className="font-mono text-xs font-bold text-[#c9252c]">
+                            $3.50 FOB
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold text-foreground">
+                          Deccan Apparel (Trader)
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[#c9252c]">
+                          200 GSM · +$0.25 labels · Cert mismatch
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-800 bg-[#0d141b] px-3 py-2 font-mono text-[11px] text-emerald-300">
+                      ✓ Every value links back to exact PDF page, bounding box,
+                      or voice timestamp.
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Active Sourcing Projects Below the Fold */}
+        <section id="projects" className="border-t border-border py-12">
+          <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="space-y-1">
+              <h2 className="text-2xl font-bold tracking-tight text-foreground">
+                Active Sourcing Projects
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Explore the pre-loaded Tiruppur workspace or start a new
+                product brief across any category.
+              </p>
+            </div>
+
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
               <DialogTrigger
-                render={<Button variant="outline" size="default" />}
+                render={
+                  <Button
+                    variant="outline"
+                    className="rounded-xl border-border bg-card font-semibold"
+                  />
+                }
               >
                 <Plus className="size-4" />
                 New Project
               </DialogTrigger>
-              <DialogContent className="sm:max-w-lg">
+              <DialogContent className="bg-card sm:max-w-lg">
                 <DialogHeader>
                   <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
                     <DialogTitle>New Sourcing Project</DialogTitle>
@@ -193,22 +508,22 @@ export default function OverviewPage() {
                         onClick={handleFillDemo}
                       >
                         <Sparkles className="size-3" />
-                        Apparel Demo
+                        Apparel Preset
                       </Button>
                       <Button
                         type="button"
                         variant="outline"
                         size="xs"
-                        className="border-zinc-200"
+                        className="border-border"
                         onClick={handleFillOtherCategory}
                       >
-                        Try Another Category
+                        Packaging Preset
                       </Button>
                     </div>
                   </div>
                   <DialogDescription>
-                    Enter your product requirements in plain text to create an
-                    editable specification.
+                    Enter your product requirements in plain text to generate a
+                    structured, editable specification.
                   </DialogDescription>
                 </DialogHeader>
 
@@ -266,7 +581,7 @@ export default function OverviewPage() {
                   </div>
 
                   {createError && (
-                    <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                    <div className="rounded-xl border border-[#c9252c]/30 bg-[#c9252c]/10 p-3 text-xs text-[#c9252c]">
                       {createError}
                     </div>
                   )}
@@ -286,77 +601,124 @@ export default function OverviewPage() {
                 </form>
               </DialogContent>
             </Dialog>
+          </div>
 
-            {demoProject && (
-              <Link href={`/projects/${demoProject.id}`}>
-                <Button>
-                  Open Demo Project
-                  <ArrowRight className="size-4" />
+          <div className="rounded-xl border border-border bg-card shadow-2xs">
+            {loadingProjects ? (
+              <div className="p-10 text-center text-sm text-muted-foreground">
+                Loading projects…
+              </div>
+            ) : loadError ? (
+              <div className="p-10 text-center text-sm text-[#c9252c]">
+                {loadError}
+              </div>
+            ) : projects.length === 0 ? (
+              <div className="space-y-3 p-12 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No sourcing projects yet.
+                </p>
+                <Button size="sm" onClick={() => setDialogOpen(true)}>
+                  <Plus className="size-4" />
+                  Create your first project
                 </Button>
-              </Link>
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {projects.map((proj) => (
+                  <Link
+                    key={proj.id}
+                    href={`/projects/${proj.id}`}
+                    className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-secondary/45"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="truncate font-semibold text-foreground">
+                          {proj.title}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="rounded-md border-border bg-secondary/70 font-mono text-[11px] text-foreground"
+                        >
+                          Spec v{proj.active_spec_version}
+                        </Badge>
+                      </div>
+                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>
+                          {proj.buyer_company ?? "International Buyer"}
+                        </span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="size-3" />
+                          {proj.destination_city}, {proj.destination_country}
+                        </span>
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold text-primary">
+                      Open
+                      <ArrowRight className="size-3.5" />
+                    </span>
+                  </Link>
+                ))}
+              </div>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Clean Projects List */}
-        <div className="rounded-xl border border-zinc-200 bg-white shadow-2xs">
-          {loadingProjects ? (
-            <div className="p-10 text-center text-sm text-zinc-500">
-              Loading projects…
-            </div>
-          ) : loadError ? (
-            <div className="p-10 text-center text-sm text-rose-600">
-              {loadError}
-            </div>
-          ) : projects.length === 0 ? (
-            <div className="space-y-3 p-12 text-center">
-              <p className="text-sm text-zinc-500">
-                No sourcing projects yet.
-              </p>
-              <Button size="sm" onClick={() => setDialogOpen(true)}>
-                <Plus className="size-4" />
-                Create your first project
-              </Button>
-            </div>
-          ) : (
-            <div className="divide-y divide-zinc-200">
-              {projects.map((proj) => (
-                <Link
-                  key={proj.id}
-                  href={`/projects/${proj.id}`}
-                  className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-zinc-50/80"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="truncate font-medium text-zinc-900">
-                        {proj.title}
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className="border-zinc-200 bg-zinc-50 text-zinc-700"
-                      >
-                        Spec v{proj.active_spec_version}
-                      </Badge>
-                    </div>
-                    <p className="flex items-center gap-2 text-xs text-zinc-500">
-                      <span>{proj.buyer_company ?? "International Buyer"}</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="size-3" />
-                        {proj.destination_city}, {proj.destination_country}
-                      </span>
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-zinc-600">
-                    Open
-                    <ArrowRight className="size-3.5" />
+        {/* Compact 2-Card Ecosystem Teaser */}
+        <section className="border-t border-border py-10">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Link
+              href="/ecosystem?side=importers"
+              className="group rounded-xl border border-border bg-card p-5 shadow-2xs transition-all hover:border-primary/50 hover:bg-secondary/35"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                    <Building2 className="size-3" />
+                    For Importers
                   </span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
+                  <h3 className="text-base font-bold text-foreground">
+                    Local Clusters &amp; Export Bodies
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Explore Tiruppur, Surat, Ludhiana, Pune, and Moradabad
+                    clusters alongside AEPC, SRTEPC, EEPC, EPCH, and FIEO.
+                  </p>
+                </div>
+                <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </div>
+            </Link>
+
+            <Link
+              href="/ecosystem?side=factories"
+              className="group rounded-xl border border-border bg-card p-5 shadow-2xs transition-all hover:border-primary/50 hover:bg-secondary/35"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#d97706]/12 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#d97706]">
+                    <CalendarDays className="size-3" />
+                    For Indian Factories
+                  </span>
+                  <h3 className="text-base font-bold text-foreground">
+                    Trade Expos &amp; Networking
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Browse daily-updated Indian trade fairs—Bharat Tex, IHGF
+                    Delhi, PackPlus, ENGIMACH, and FIEO Buyer-Seller Meets.
+                  </p>
+                </div>
+                <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </div>
+            </Link>
+          </div>
+        </section>
       </main>
+
+      <HowToUseDrawer
+        open={howToOpen}
+        onClose={() => setHowToOpen(false)}
+        demoProjectId={demoProject?.id}
+      />
     </div>
   );
 }

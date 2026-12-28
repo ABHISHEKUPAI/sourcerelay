@@ -111,16 +111,16 @@ export function EvidenceAssistantDrawer({
   const cleanEvents = deduplicateAuditEvents(auditEvents);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-xl flex-col border-l border-zinc-200 bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex justify-end bg-[#0e2e30]/35 backdrop-blur-[2px]">
+      <div className="flex h-full w-full max-w-xl flex-col border-l border-border bg-card shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="space-y-0.5">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
-              <Sparkles className="size-4 text-zinc-700" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Sparkles className="size-4 text-primary" />
               Evidence &amp; AI Assistant
             </h2>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-muted-foreground">
               Inspect source documents, ask questions, and review activity.
             </p>
           </div>
@@ -134,8 +134,8 @@ export function EvidenceAssistantDrawer({
           onValueChange={setMode}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="border-b border-zinc-200 px-5 py-2">
-            <TabsList className="grid w-full grid-cols-3 bg-zinc-100">
+          <div className="border-b border-border px-5 py-2">
+            <TabsList className="grid w-full grid-cols-3 bg-secondary">
               <TabsTrigger value="evidence" className="gap-1.5 text-xs">
                 <FileSearch className="size-3.5" />
                 Evidence
@@ -157,20 +157,23 @@ export function EvidenceAssistantDrawer({
             className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5"
           >
             {selectedCitation && (
-              <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 text-xs">
+              <div className="space-y-2 rounded-xl border border-slate-800 bg-[#0d141b] p-3.5 text-xs text-slate-100">
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant="outline" className="border-zinc-300 bg-white font-mono">
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-700/60 bg-emerald-950/50 font-mono text-[11px] text-emerald-300"
+                  >
                     {selectedCitation.document_name}
                     {selectedCitation.page ? ` · p.${selectedCitation.page}` : ""}
                     {selectedCitation.audio_timestamp
                       ? ` · ${selectedCitation.audio_timestamp}`
                       : ""}
                   </Badge>
-                  <span className="text-zinc-500">
-                    Confidence {(selectedCitation.confidence * 100).toFixed(0)}%
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {(selectedCitation.confidence * 100).toFixed(0)}% conf
                   </span>
                 </div>
-                <p className="text-sm font-medium text-zinc-900">
+                <p className="font-mono text-xs leading-relaxed text-slate-100">
                   &quot;{selectedCitation.raw_snippet}&quot;
                 </p>
               </div>
@@ -178,12 +181,12 @@ export function EvidenceAssistantDrawer({
 
             {matchedArtifact ? (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/60 p-3">
                   <div>
-                    <p className="text-sm font-medium text-zinc-900">
+                    <p className="font-mono text-xs font-semibold text-foreground">
                       {matchedArtifact.filename}
                     </p>
-                    <p className="text-xs text-zinc-500">
+                    <p className="text-xs text-muted-foreground">
                       Language: {matchedArtifact.source_language ?? "Auto"}
                     </p>
                   </div>
@@ -191,8 +194,8 @@ export function EvidenceAssistantDrawer({
                     variant="outline"
                     className={
                       matchedArtifact.guardrail_status === "safe"
-                        ? "gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "gap-1 border-rose-200 bg-rose-50 text-rose-700"
+                        ? "gap-1 rounded-md border-emerald-500/30 bg-emerald-500/10 font-mono text-primary"
+                        : "gap-1 rounded-md border-[#c9252c]/30 bg-[#c9252c]/10 font-mono text-[#c9252c]"
                     }
                   >
                     {matchedArtifact.guardrail_status === "safe" ? (
@@ -207,16 +210,16 @@ export function EvidenceAssistantDrawer({
                 </div>
 
                 {fileUrl && (
-                  <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
+                  <div className="space-y-2 rounded-xl border border-border p-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-zinc-500">
+                      <span className="text-xs font-medium text-muted-foreground">
                         Original Source File
                       </span>
                       <a
                         href={fileUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-700 hover:text-zinc-900 hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                       >
                         Open File
                         <ExternalLink className="size-3" />
@@ -224,7 +227,7 @@ export function EvidenceAssistantDrawer({
                     </div>
                     {matchedArtifact.artifact_type.includes("voice") ? (
                       <div className="flex items-center gap-2">
-                        <Volume2 className="size-4 text-zinc-700" />
+                        <Volume2 className="size-4 text-primary" />
                         <audio controls className="w-full" src={fileUrl} />
                       </div>
                     ) : matchedArtifact.artifact_type.includes("image") ? (
@@ -232,24 +235,24 @@ export function EvidenceAssistantDrawer({
                       <img
                         src={fileUrl}
                         alt={matchedArtifact.filename}
-                        className="max-h-72 w-full rounded border border-zinc-200 object-contain"
+                        className="max-h-72 w-full rounded-lg border border-border object-contain"
                       />
                     ) : matchedArtifact.filename.toLowerCase().endsWith(".pdf") ? (
                       <iframe
                         src={fileUrl}
                         title={matchedArtifact.filename}
-                        className="h-72 w-full rounded border border-zinc-200"
+                        className="h-72 w-full rounded-lg border border-border"
                       />
                     ) : null}
                   </div>
                 )}
 
                 {matchedArtifact.raw_text && (
-                  <div className="space-y-1 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs">
-                    <p className="font-medium text-zinc-500">
-                      Original Transcript / Text
+                  <div className="space-y-1.5 rounded-xl border border-slate-800 bg-[#0d141b] p-3.5 text-xs text-slate-200">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      Original Transcript / Extracted Text
                     </p>
-                    <p className="whitespace-pre-wrap leading-relaxed text-zinc-800">
+                    <p className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-slate-100">
                       {matchedArtifact.raw_text}
                     </p>
                   </div>
@@ -257,18 +260,18 @@ export function EvidenceAssistantDrawer({
 
                 {matchedArtifact.translated_text &&
                   matchedArtifact.translated_text !== matchedArtifact.raw_text && (
-                    <div className="space-y-1 rounded-lg border border-zinc-200 bg-white p-3 text-xs">
-                      <p className="font-medium text-zinc-500">
+                    <div className="space-y-1.5 rounded-xl border border-border bg-secondary/40 p-3.5 text-xs">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-primary">
                         English Translation
                       </p>
-                      <p className="whitespace-pre-wrap leading-relaxed text-zinc-800">
+                      <p className="whitespace-pre-wrap leading-relaxed text-foreground">
                         {matchedArtifact.translated_text}
                       </p>
                     </div>
                   )}
               </div>
             ) : (
-              <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+              <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                 Click any cell or source link in the comparison table to inspect
                 the original quote or audio recording.
               </p>
@@ -281,7 +284,7 @@ export function EvidenceAssistantDrawer({
             className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5"
           >
             <div className="space-y-2">
-              <p className="text-xs font-medium text-zinc-500">
+              <p className="text-xs font-medium text-muted-foreground">
                 Suggested Questions
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -290,7 +293,7 @@ export function EvidenceAssistantDrawer({
                     key={q}
                     size="xs"
                     variant="outline"
-                    className="border-zinc-200 text-xs font-normal text-zinc-700"
+                    className="border-border text-xs font-normal text-foreground/85"
                     disabled={asking}
                     onClick={() => void handleAsk(q)}
                   >
@@ -309,7 +312,7 @@ export function EvidenceAssistantDrawer({
             >
               <Input
                 value={question}
-                className="border-zinc-200"
+                className="border-border"
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder="Ask a question grounded in uploaded quotes..."
                 disabled={asking}
@@ -328,7 +331,7 @@ export function EvidenceAssistantDrawer({
 
             <div className="space-y-4">
               {history.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+                <p className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                   Answers are grounded strictly in verified quotes and voice
                   notes for this project.
                 </p>
@@ -336,16 +339,16 @@ export function EvidenceAssistantDrawer({
                 history.map((item, idx) => (
                   <div
                     key={idx}
-                    className="space-y-2.5 rounded-lg border border-zinc-200 p-3.5"
+                    className="space-y-2.5 rounded-lg border border-border p-3.5"
                   >
-                    <p className="text-xs font-semibold text-zinc-900">
+                    <p className="text-xs font-semibold text-foreground">
                       {item.question}
                     </p>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-700">
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/85">
                       {item.response.answer}
                     </p>
                     {item.response.chunks.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 border-t border-zinc-100 pt-2">
+                      <div className="flex flex-wrap gap-1.5 border-t border-border pt-2">
                         {item.response.chunks.map((c, cIdx) => {
                           const art = artifacts.find(
                             (a) => a.id === c.artifact_id
@@ -355,7 +358,7 @@ export function EvidenceAssistantDrawer({
                               key={`${c.artifact_id}-${cIdx}`}
                               size="xs"
                               variant="outline"
-                              className="border-zinc-200 text-[11px] font-normal text-zinc-600"
+                              className="border-border text-[11px] font-normal text-muted-foreground"
                               onClick={() => {
                                 if (art && onSelectArtifact) {
                                   onSelectArtifact(art);
@@ -381,7 +384,7 @@ export function EvidenceAssistantDrawer({
             className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-5"
           >
             {cleanEvents.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+              <p className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                 No activity recorded yet.
               </p>
             ) : (
@@ -396,24 +399,24 @@ export function EvidenceAssistantDrawer({
                 return (
                   <div
                     key={ev.id}
-                    className="space-y-1.5 rounded-lg border border-zinc-200 p-3 text-xs"
+                    className="space-y-1.5 rounded-lg border border-border p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <Badge
                         variant="outline"
-                        className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                        className="border-border bg-secondary/50 text-[11px] font-medium text-foreground/85"
                       >
                         {humanizeEventType(ev.event_type)}
                       </Badge>
-                      <span className="text-[11px] text-zinc-500">
+                      <span className="text-[11px] text-muted-foreground">
                         {humanizeActor(ev.actor)}
                       </span>
                     </div>
-                    <p className="text-sm leading-snug text-zinc-800">
+                    <p className="text-sm leading-snug text-foreground">
                       {ev.summary}
                     </p>
                     {hindiText && (
-                      <p className="rounded-md bg-zinc-50 p-2 text-xs text-zinc-700">
+                      <p className="rounded-md bg-secondary/50 p-2 text-xs text-foreground/85">
                         {hindiText}
                       </p>
                     )}
@@ -424,7 +427,7 @@ export function EvidenceAssistantDrawer({
                         src={getAuditAudioUrl(projectId, ev.id)}
                       />
                     )}
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-[11px] text-muted-foreground">
                       {new Date(ev.created_at).toLocaleString()}
                     </p>
                   </div>

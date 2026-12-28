@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Bot,
@@ -10,6 +11,11 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
+import {
+  HowToUseDrawer,
+  TopNavbar,
+  WorkspaceTabKey,
+} from "@/components/how-to-use-drawer";
 import { SarvamNavbarBadge } from "@/components/sarvam-navbar-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,13 +48,23 @@ export function ProjectWorkspaceClient({
   params: Promise<{ projectId: string }>;
 }) {
   const { projectId } = use(params);
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const initialTab: WorkspaceTabKey =
+    requestedTab === "suppliers" ||
+    requestedTab === "matrix" ||
+    requestedTab === "decision" ||
+    requestedTab === "spec"
+      ? requestedTab
+      : "spec";
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [reports, setReports] = useState<SupplierComparisonReport[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>("spec");
+  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const [howToOpen, setHowToOpen] = useState<boolean>(false);
 
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerMode, setDrawerMode] = useState<
@@ -114,25 +130,39 @@ export function ProjectWorkspaceClient({
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-6xl items-center justify-center px-6">
-        <p className="text-sm text-zinc-500">Loading workspace…</p>
-      </main>
+      <div className="min-h-screen bg-background">
+        <TopNavbar onOpenHowToUse={() => setHowToOpen(true)} />
+        <main className="mx-auto flex min-h-[70vh] max-w-6xl items-center justify-center px-6">
+          <p className="font-mono text-sm text-muted-foreground">
+            Loading workspace…
+          </p>
+        </main>
+        <HowToUseDrawer
+          open={howToOpen}
+          onClose={() => setHowToOpen(false)}
+          demoProjectId={projectId}
+          onJumpToStep={(tab) => setActiveTab(tab)}
+        />
+      </div>
     );
   }
 
   if (error || !project) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-sm font-medium text-rose-600">
-          {error ?? "Project not found"}
-        </p>
-        <Link href="/">
-          <Button variant="outline" size="sm">
-            <ArrowLeft className="size-4" />
-            Back to Projects
-          </Button>
-        </Link>
-      </main>
+      <div className="min-h-screen bg-background">
+        <TopNavbar onOpenHowToUse={() => setHowToOpen(true)} />
+        <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col items-center justify-center gap-4 px-6 text-center">
+          <p className="text-sm font-medium text-[#c9252c]">
+            {error ?? "Project not found"}
+          </p>
+          <Link href="/">
+            <Button variant="outline" size="sm" className="rounded-xl">
+              <ArrowLeft className="size-4" />
+              Back to Projects
+            </Button>
+          </Link>
+        </main>
+      </div>
     );
   }
 
@@ -146,20 +176,25 @@ export function ProjectWorkspaceClient({
   ).length;
 
   return (
-    <div className="min-h-screen bg-zinc-50/70">
-      {/* Minimal Workspace Header */}
-      <header className="border-b border-zinc-200 bg-white">
+    <div className="min-h-screen bg-background text-foreground">
+      <TopNavbar
+        workspaceHref={`/projects/${project.id}`}
+        onOpenHowToUse={() => setHowToOpen(true)}
+      />
+
+      {/* Project Workspace Context Header */}
+      <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 href="/"
-                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900"
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
               >
                 <ArrowLeft className="size-3.5" />
                 Projects
               </Link>
-              <span className="text-zinc-300">/</span>
+              <span className="text-border">/</span>
 
               {/* Spec Version Dropdown Popover */}
               <Popover>
@@ -167,39 +202,39 @@ export function ProjectWorkspaceClient({
                   render={
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100"
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary/75 px-2.5 py-0.5 font-mono text-xs font-medium text-foreground transition-colors hover:bg-secondary"
                     />
                   }
                 >
                   Spec v{project.active_spec_version}
-                  <ChevronDown className="size-3 text-zinc-500" />
+                  <ChevronDown className="size-3 text-muted-foreground" />
                 </PopoverTrigger>
-                <PopoverContent align="start" className="w-72 p-3">
-                  <p className="mb-2 text-xs font-semibold text-zinc-900">
+                <PopoverContent align="start" className="w-72 bg-card p-3">
+                  <p className="mb-2 text-xs font-semibold text-foreground">
                     Specification Versions
                   </p>
                   <div className="space-y-1.5">
                     {[...project.specs].reverse().map((spec) => (
                       <div
                         key={spec.id}
-                        className="flex items-center justify-between rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs"
+                        className="flex items-center justify-between rounded-lg border border-border px-2.5 py-1.5 text-xs"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="font-medium text-zinc-900">
+                          <span className="font-mono font-semibold text-foreground">
                             v{spec.version}
                           </span>
-                          <span className="text-zinc-500">
+                          <span className="text-muted-foreground">
                             {spec.created_by === "buyer_edit"
                               ? "Buyer edit"
                               : "Initial parse"}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-amber-700">
+                          <span className="font-mono text-amber-700 dark:text-amber-300">
                             {spec.missing_fields.length} missing
                           </span>
                           {spec.is_active && (
-                            <Badge className="h-4 px-1.5 text-[10px]">
+                            <Badge className="h-4 rounded-md px-1.5 font-mono text-[10px]">
                               Active
                             </Badge>
                           )}
@@ -213,7 +248,7 @@ export function ProjectWorkspaceClient({
               {activeSpec?.spec_data?.category && (
                 <Badge
                   variant="outline"
-                  className="border-zinc-200 bg-white text-zinc-700"
+                  className="rounded-md border-border bg-card text-foreground"
                 >
                   {activeSpec.spec_data.category}
                 </Badge>
@@ -222,7 +257,7 @@ export function ProjectWorkspaceClient({
               {missingCount > 0 && (
                 <Badge
                   variant="outline"
-                  className="border-amber-200 bg-amber-50 text-amber-800"
+                  className="rounded-md border-amber-500/40 bg-amber-500/10 font-mono text-amber-800 dark:text-amber-300"
                 >
                   {missingCount} Missing
                 </Badge>
@@ -231,7 +266,7 @@ export function ProjectWorkspaceClient({
               {quarantinedCount > 0 && (
                 <Badge
                   variant="outline"
-                  className="gap-1 border-rose-200 bg-rose-50 text-rose-700"
+                  className="gap-1 rounded-md border-[#c9252c]/40 bg-[#c9252c]/10 font-mono text-[#c9252c]"
                 >
                   <ShieldAlert className="size-3" />
                   {quarantinedCount} Blocked
@@ -239,10 +274,10 @@ export function ProjectWorkspaceClient({
               )}
             </div>
 
-            <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-900">
+            <h1 className="truncate text-xl font-bold tracking-tight text-foreground">
               {project.title}
             </h1>
-            <p className="flex items-center gap-2 text-xs text-zinc-500">
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <span>{project.buyer_company ?? "International Buyer"}</span>
               <span>·</span>
               <span className="inline-flex items-center gap-1">
@@ -257,6 +292,7 @@ export function ProjectWorkspaceClient({
             <Button
               variant="default"
               size="sm"
+              className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => {
                 setDrawerMode("assistant");
                 setDrawerOpen(true);
@@ -274,19 +310,19 @@ export function ProjectWorkspaceClient({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList
             variant="line"
-            className="w-full justify-start gap-4 overflow-x-auto border-b border-zinc-200 bg-transparent p-0"
+            className="w-full justify-start gap-4 overflow-x-auto border-b border-border bg-transparent p-0"
           >
             <TabsTrigger value="spec" className="px-1 pb-3 pt-1 text-sm">
-              1. Spec
+              1. Product Spec
             </TabsTrigger>
             <TabsTrigger value="suppliers" className="px-1 pb-3 pt-1 text-sm">
-              2. Suppliers &amp; Quotes
+              2. Discover &amp; Upload
             </TabsTrigger>
             <TabsTrigger value="matrix" className="px-1 pb-3 pt-1 text-sm">
-              3. Compare &amp; Mismatches
+              3. Review &amp; Compare
             </TabsTrigger>
             <TabsTrigger value="decision" className="px-1 pb-3 pt-1 text-sm">
-              4. Decide &amp; Clarify
+              4. Speak &amp; Decide
             </TabsTrigger>
           </TabsList>
 
@@ -372,6 +408,13 @@ export function ProjectWorkspaceClient({
           setSelectedArtifact(art);
           setSelectedCitation(null);
         }}
+      />
+
+      <HowToUseDrawer
+        open={howToOpen}
+        onClose={() => setHowToOpen(false)}
+        demoProjectId={project.id}
+        onJumpToStep={(tab) => setActiveTab(tab)}
       />
     </div>
   );

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from app.api.artifacts import router as artifacts_router
 from app.api.assistant import router as assistant_router
 from app.api.clarifications import router as clarifications_router
+from app.api.expos import router as expos_router
 from app.api.projects import router as projects_router
 from app.api.sarvam_verify import router as sarvam_verify_router
 from app.core.config import get_settings
@@ -55,6 +56,7 @@ app.include_router(projects_router)
 app.include_router(artifacts_router)
 app.include_router(clarifications_router)
 app.include_router(assistant_router)
+app.include_router(expos_router)
 app.include_router(sarvam_verify_router)
 
 

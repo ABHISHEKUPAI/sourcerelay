@@ -663,3 +663,95 @@ def extract_credibility_signals_batch(
         iec_status=iec_status,
         gstin=gstin,
     )
+
+
+def extract_trade_expos_batch(
+    search_results: list[dict[str, str]],
+    *,
+    category: str,
+) -> list[dict[str, str]]:
+    """
+    Single-batch `sarvam-105b` extraction (~1,000 tokens max) converting up to 5
+    truncated web search snippets into structured Indian trade expo records.
+    Never invents dates — falls back to `"Check official site"` if unstated.
+    """
+    if not search_results:
+        return []
+
+    compact_results = [
+        {
+            "idx": idx + 1,
+            "title": str(item.get("title") or "")[:140],
+            "url": str(item.get("url") or "").strip(),
+            "snippet": str(item.get("snippet") or "")[:250],
+        }
+        for idx, item in enumerate(search_results[:5])
+        if str(item.get("url") or "").strip()
+    ]
+    if not compact_results:
+        return []
+
+    valid_urls = {r["url"]: r for r in compact_results}
+    domain_to_url = {_extract_domain(r["url"]): r["url"] for r in compact_results}
+
+    system_prompt = (
+        "Extract real Indian B2B trade expos / exhibitions from the 5 search snippets. "
+        "Return ONLY JSON {\"expos\": [...]} where each object has keys:\n"
+        "- name (official exhibition name)\n"
+        "- dates_text (EXACT dates from snippet, or \"Check official site\" if unstated — NEVER invent dates)\n"
+        "- city (Indian city or \"India\")\n"
+        "- organizer (council or event organizer, or \"Official Organizer\")\n"
+        "- summary (1 concise sentence <=160 chars on sourcing/networking value)\n"
+        "- source_url (exact input url)."
+    )
+    user_prompt = json.dumps(
+        {"category": category, "results": compact_results},
+        ensure_ascii=False,
+    )
+
+    payload = _chat_json(system_prompt, user_prompt, max_tokens=1000)
+    raw_expos = payload.get("expos")
+    if not isinstance(raw_expos, list):
+        return []
+
+    expos: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in raw_expos[:6]:
+        if not isinstance(raw, dict):
+            continue
+        name = _normalize_optional_str(raw.get("name"))
+        if not name:
+            continue
+
+        raw_url = str(raw.get("source_url") or "").strip()
+        if raw_url not in valid_urls:
+            dom = _extract_domain(raw_url) if raw_url else ""
+            raw_url = domain_to_url.get(dom, "")
+        if not raw_url:
+            continue
+
+        dedupe_key = (name.lower(), raw_url)
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+
+        dates_text = _normalize_optional_str(raw.get("dates_text")) or "Check official site"
+        city = _normalize_optional_str(raw.get("city")) or "India"
+        organizer = _normalize_optional_str(raw.get("organizer")) or "Official Organizer"
+        summary = (
+            _normalize_optional_str(raw.get("summary"))
+            or f"B2B {category} exhibition connecting global buyers and Indian manufacturers."
+        )
+
+        expos.append(
+            {
+                "name": name[:200],
+                "dates_text": dates_text[:120],
+                "city": city[:120],
+                "organizer": organizer[:160],
+                "summary": summary[:300],
+                "source_url": raw_url[:500],
+            }
+        )
+
+    return expos

@@ -9,13 +9,13 @@ import {
 } from "@/components/ui/tooltip";
 
 const ACTIVE_MODELS = [
-  "Saaras v4 (Speech-to-Text)",
-  "Mayura v1 (Translation)",
-  "Bulbul v4-flash (Hindi Voice)",
-  "Sarvam Vision v1 (Document AI)",
-  "Sarvam 105B (Reasoning & Q&A)",
-  "EmbeddingGemma 2 (Search)",
-  "Sarvam Prism (Security Guardrail)",
+  "saaras:v4 — Speech-to-Text",
+  "mayura:v1 — Translation",
+  "bulbul:v4-flash — Hindi Voice",
+  "sarvam-vision-v1 — Document AI",
+  "sarvam-105b — Reasoning & Q&A",
+  "embeddinggemma-2 — Retrieval",
+  "sarvam-prism — Guardrail",
 ];
 
 export function SarvamNavbarBadge() {
@@ -23,15 +23,21 @@ export function SarvamNavbarBadge() {
     <Tooltip>
       <TooltipTrigger
         render={
-          <span className="inline-flex cursor-default items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 shadow-2xs" />
+          <span className="inline-flex cursor-default items-center gap-1.5 rounded-md border border-border bg-secondary/70 px-2.5 py-1 font-mono text-[11px] font-medium text-foreground shadow-2xs" />
         }
       >
-        <Sparkles className="size-3 text-zinc-700" />
-        Powered by Sarvam AI
+        <Sparkles className="size-3 text-primary" />
+        7 Sarvam Models
       </TooltipTrigger>
-      <TooltipContent side="bottom" align="end" className="max-w-xs p-3">
-        <p className="mb-1.5 font-medium text-white">7 Active Sarvam Models</p>
-        <ul className="space-y-0.5 text-[11px] text-zinc-200">
+      <TooltipContent
+        side="bottom"
+        align="end"
+        className="max-w-xs border border-slate-800 bg-[#0d141b] p-3 text-slate-100"
+      >
+        <p className="mb-1.5 font-mono text-[11px] font-semibold text-emerald-400">
+          Active Sarvam AI Stack
+        </p>
+        <ul className="space-y-0.5 font-mono text-[11px] text-slate-300">
           {ACTIVE_MODELS.map((m) => (
             <li key={m}>• {m}</li>
           ))}

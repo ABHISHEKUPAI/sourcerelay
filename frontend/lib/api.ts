@@ -340,6 +340,34 @@ export interface RagAskResponse {
   chunks: RagChunk[];
 }
 
+export type ExpoCategory =
+  | "all"
+  | "apparel"
+  | "packaging"
+  | "engineering"
+  | "handicrafts";
+
+export interface TradeExpo {
+  id: string;
+  category: string;
+  name: string;
+  dates_text: string;
+  city: string;
+  organizer: string;
+  summary: string;
+  source_url: string;
+  is_fallback: boolean;
+  fetched_at: string;
+}
+
+export interface TradeExpoListResponse {
+  category: string;
+  cached: boolean;
+  is_fallback: boolean;
+  fetched_at: string | null;
+  expos: TradeExpo[];
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -589,4 +617,15 @@ export function askProjectAssistant(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, top_k: topK }),
   });
+}
+
+export function getTradeExpos(
+  category: ExpoCategory = "all",
+  forceRefresh = false
+): Promise<TradeExpoListResponse> {
+  const qs = new URLSearchParams({
+    category,
+    force_refresh: forceRefresh ? "true" : "false",
+  });
+  return requestJson<TradeExpoListResponse>(`/api/expos?${qs.toString()}`);
 }

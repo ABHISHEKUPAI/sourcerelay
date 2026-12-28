@@ -361,7 +361,7 @@ export function SuppliersUploadsTab({
       {/* Header Row with Discover Real Suppliers + Add Supplier */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             {hasApparelDemoSuppliers
               ? "Demo Preset Tiruppur suppliers & project suppliers · Select a supplier to upload a quote"
               : `${category} suppliers for this project · Discover real Indian suppliers or add one manually`}
@@ -373,7 +373,7 @@ export function SuppliersUploadsTab({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="text-zinc-600"
+                className="text-muted-foreground"
                 disabled={discovering}
                 onClick={() => void handleDiscoverSuppliers(true)}
                 title="Re-run web search and refresh discovered suppliers"
@@ -398,7 +398,7 @@ export function SuppliersUploadsTab({
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
               <DialogTrigger
                 render={
-                  <Button variant="outline" size="sm" className="border-zinc-200" />
+                  <Button variant="outline" size="sm" className="border-border" />
                 }
               >
                 <Plus className="size-3.5" />
@@ -440,7 +440,7 @@ export function SuppliersUploadsTab({
                       <Label htmlFor="sup-type">Type</Label>
                       <select
                         id="sup-type"
-                        className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+                        className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs"
                         value={supType}
                         onChange={(e) =>
                           setSupType(
@@ -458,7 +458,7 @@ export function SuppliersUploadsTab({
                       <Label htmlFor="sup-lang">Language</Label>
                       <select
                         id="sup-lang"
-                        className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+                        className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs"
                         value={supLang}
                         onChange={(e) =>
                           setSupLang(
@@ -515,14 +515,14 @@ export function SuppliersUploadsTab({
         </div>
 
         {discoveryNotice && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 text-xs text-zinc-700">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs text-foreground/85">
             <span>{discoveryNotice.message}</span>
             {discoveryNotice.isCached && (
               <button
                 type="button"
                 disabled={discovering}
                 onClick={() => void handleDiscoverSuppliers(true)}
-                className="font-medium text-zinc-900 underline-offset-4 hover:underline"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
               >
                 Force Refresh
               </button>
@@ -537,12 +537,12 @@ export function SuppliersUploadsTab({
         )}
 
         {suppliers.length === 0 ? (
-          <Card className="border-dashed border-zinc-300 bg-white shadow-2xs">
+          <Card className="border-dashed border-border bg-card shadow-2xs">
             <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
-              <p className="text-sm font-medium text-zinc-800">
+              <p className="text-sm font-medium text-foreground">
                 No suppliers added to this {category} project yet
               </p>
-              <p className="max-w-md text-xs text-zinc-500">
+              <p className="max-w-md text-xs text-muted-foreground">
                 Run live Indian supplier discovery for your active spec or add a
                 factory manually to start uploading quotes.
               </p>
@@ -558,7 +558,7 @@ export function SuppliersUploadsTab({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="border-zinc-200"
+                  className="border-border"
                   onClick={() => setAddOpen(true)}
                 >
                   <Plus className="size-3.5" />
@@ -596,15 +596,15 @@ export function SuppliersUploadsTab({
                 <Card
                   key={sup.id}
                   onClick={() => setSelectedSupplierId(sup.id)}
-                  className={`cursor-pointer border-zinc-200 bg-white transition-all shadow-2xs ${
+                  className={`cursor-pointer border-border bg-card transition-all shadow-2xs ${
                     isSelected
-                      ? "border-zinc-900 ring-1 ring-zinc-900"
-                      : "hover:border-zinc-300"
+                      ? "border-primary ring-1 ring-primary"
+                      : "hover:border-border"
                   }`}
                 >
                   <CardHeader className="space-y-1.5 pb-2">
                     <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="text-sm font-semibold leading-snug text-zinc-900">
+                      <CardTitle className="text-sm font-semibold leading-snug text-foreground">
                         {sup.name}
                       </CardTitle>
                       {!isDemoPreset && (
@@ -615,7 +615,7 @@ export function SuppliersUploadsTab({
                             e.stopPropagation();
                             void handleRemoveSupplier(sup.id);
                           }}
-                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-rose-50 hover:text-rose-600"
                           title="Remove supplier from shortlist"
                         >
                           <Trash2 className="size-3" />
@@ -623,11 +623,11 @@ export function SuppliersUploadsTab({
                         </button>
                       )}
                     </div>
-                    <CardDescription className="text-xs text-zinc-500">
+                    <CardDescription className="text-xs text-muted-foreground">
                       {sup.cluster}
                     </CardDescription>
                     {isDiscovered && capabilities && (
-                      <p className="line-clamp-2 text-[11px] leading-relaxed text-zinc-600">
+                      <p className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
                         {capabilities}
                       </p>
                     )}
@@ -636,7 +636,7 @@ export function SuppliersUploadsTab({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge
                         variant="outline"
-                        className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                        className="border-border bg-secondary/50 text-[11px] font-medium text-foreground/85"
                       >
                         {formatSupplierType(sup.supplier_type)}
                       </Badge>
@@ -644,7 +644,7 @@ export function SuppliersUploadsTab({
                       {isDemoPreset ? (
                         <Badge
                           variant="outline"
-                          className="border-zinc-200 bg-zinc-100 text-[11px] font-medium text-zinc-700"
+                          className="border-border bg-secondary text-[11px] font-medium text-foreground/85"
                         >
                           Demo Preset
                         </Badge>
@@ -658,14 +658,14 @@ export function SuppliersUploadsTab({
                       ) : hasValidGstin ? (
                         <Badge
                           variant="outline"
-                          className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700"
+                          className="border-border bg-secondary/50 text-[11px] font-medium text-foreground/85"
                         >
                           Buyer Added
                         </Badge>
                       ) : (
                         <Badge
                           variant="outline"
-                          className="border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-600"
+                          className="border-border bg-secondary/50 text-[11px] font-medium text-muted-foreground"
                         >
                           Buyer Added
                         </Badge>
@@ -687,18 +687,18 @@ export function SuppliersUploadsTab({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 font-medium text-zinc-700 underline-offset-4 hover:text-zinc-950 hover:underline"
+                            className="inline-flex items-center gap-1 font-medium text-foreground/85 underline-offset-4 hover:text-foreground hover:underline"
                           >
                             View Source
                             <ExternalLink className="size-3" />
                           </a>
                         ) : (
-                          <span className="text-[11px] text-zinc-400">
+                          <span className="text-[11px] text-muted-foreground">
                             {isDemoPreset ? "Tiruppur preset" : "Manual entry"}
                           </span>
                         )}
                         {sup.stated_moq != null && (
-                          <span className="text-[11px] font-medium text-zinc-500">
+                          <span className="text-[11px] font-medium text-muted-foreground">
                             · MOQ {sup.stated_moq}
                           </span>
                         )}
@@ -711,7 +711,7 @@ export function SuppliersUploadsTab({
                             e.stopPropagation();
                             onOpenCredibility(sup);
                           }}
-                          className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900"
+                          className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/85 transition-colors hover:border-border hover:bg-secondary/60 hover:text-foreground"
                         >
                           Credibility
                         </button>
@@ -727,24 +727,24 @@ export function SuppliersUploadsTab({
 
       {/* Upload & Uploaded Artifacts */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="h-fit border-zinc-200 bg-white shadow-2xs lg:col-span-5">
+        <Card className="h-fit border-border bg-card shadow-2xs lg:col-span-5">
           <CardHeader>
-            <CardTitle className="text-base font-semibold text-zinc-900">
+            <CardTitle className="text-base font-semibold text-foreground">
               Upload Quote or Voice Note
             </CardTitle>
-            <CardDescription className="text-xs text-zinc-500">
+            <CardDescription className="text-xs text-muted-foreground">
               PDFs, images, and regional voice notes are automatically detected,
               screened, and extracted against your spec.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="upload-supplier" className="text-xs text-zinc-700">
+              <Label htmlFor="upload-supplier" className="text-xs text-foreground/85">
                 Supplier
               </Label>
               <select
                 id="upload-supplier"
-                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                className="flex h-8 w-full rounded-lg border border-border bg-card px-2.5 text-sm outline-none focus:border-primary"
                 value={activeSupplierId}
                 onChange={(e) => setSelectedSupplierId(e.target.value)}
                 disabled={suppliers.length === 0}
@@ -763,13 +763,13 @@ export function SuppliersUploadsTab({
 
             {textMode ? (
               <div className="space-y-2">
-                <Label htmlFor="msg-body" className="text-xs text-zinc-700">
+                <Label htmlFor="msg-body" className="text-xs text-foreground/85">
                   Supplier Message
                 </Label>
                 <Textarea
                   id="msg-body"
                   rows={4}
-                  className="border-zinc-200"
+                  className="border-border"
                   value={textBody}
                   onChange={(e) => setTextBody(e.target.value)}
                   placeholder="Paste supplier quote text in Hindi, Tamil, Gujarati, or English..."
@@ -780,8 +780,8 @@ export function SuppliersUploadsTab({
                 {...getRootProps()}
                 className={`cursor-pointer rounded-lg border border-dashed p-5 text-center transition-colors ${
                   isDragActive
-                    ? "border-zinc-900 bg-zinc-50"
-                    : "border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50/50"
+                    ? "border-primary bg-secondary/60"
+                    : "border-border hover:border-primary/50 hover:bg-secondary/40"
                 }`}
               >
                 <input {...getInputProps()} />
@@ -789,14 +789,14 @@ export function SuppliersUploadsTab({
                   {file ? (
                     <>
                       {detectedPreview === "voice_note" ? (
-                        <Mic className="size-4 text-zinc-700" />
+                        <Mic className="size-4 text-foreground/85" />
                       ) : (
-                        <FileText className="size-4 text-zinc-700" />
+                        <FileText className="size-4 text-foreground/85" />
                       )}
-                      <p className="text-xs font-medium text-zinc-900">
+                      <p className="text-xs font-medium text-foreground">
                         {file.name}
                       </p>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-muted-foreground">
                         {detectedPreview === "voice_note"
                           ? "Voice note detected"
                           : detectedPreview === "quotation_image"
@@ -807,11 +807,11 @@ export function SuppliersUploadsTab({
                     </>
                   ) : (
                     <>
-                      <Upload className="size-4 text-zinc-400" />
-                      <p className="text-xs font-medium text-zinc-700">
+                      <Upload className="size-4 text-muted-foreground" />
+                      <p className="text-xs font-medium text-foreground/85">
                         Drop PDF, image, or audio file here
                       </p>
-                      <p className="text-[11px] text-zinc-400">
+                      <p className="text-[11px] text-muted-foreground">
                         Auto-detects PDF/Image vs. Audio
                       </p>
                     </>
@@ -824,15 +824,15 @@ export function SuppliersUploadsTab({
               <button
                 type="button"
                 onClick={() => setTextMode((prev) => !prev)}
-                className="text-xs font-medium text-zinc-500 underline-offset-4 hover:text-zinc-900 hover:underline"
+                className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
                 {textMode ? "Upload a file instead" : "Or paste a text message"}
               </button>
 
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-600">
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
-                  className="size-3.5 rounded border-zinc-300 accent-zinc-900"
+                  className="size-3.5 rounded border-border accent-primary"
                   checked={isRevision}
                   onChange={(e) => setIsRevision(e.target.checked)}
                 />
@@ -868,7 +868,7 @@ export function SuppliersUploadsTab({
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full border-zinc-200"
+                  className="w-full border-border"
                   onClick={() => void handleLoadSampleDemoFiles()}
                   disabled={uploading || loadingSample !== null}
                 >
@@ -881,18 +881,18 @@ export function SuppliersUploadsTab({
         </Card>
 
         {/* Clean Uploaded Quotes Feed */}
-        <Card className="border-zinc-200 bg-white shadow-2xs lg:col-span-7">
+        <Card className="border-border bg-card shadow-2xs lg:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base font-semibold text-zinc-900">
+            <CardTitle className="text-base font-semibold text-foreground">
               Uploaded Quotes &amp; Notes ({supplierArtifacts.length})
             </CardTitle>
-            <CardDescription className="text-xs text-zinc-500">
+            <CardDescription className="text-xs text-muted-foreground">
               Extracted terms and translated messages linked to original files.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {supplierArtifacts.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-zinc-200 p-8 text-center text-xs text-zinc-500">
+              <div className="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
                 No quotes uploaded yet. Drop a supplier PDF, voice note, or text
                 message on the left.
               </div>
@@ -930,15 +930,15 @@ export function SuppliersUploadsTab({
                     className={`space-y-2.5 rounded-lg border p-3.5 ${
                       isFlagged
                         ? "border-rose-200 bg-rose-50/40"
-                        : "border-zinc-200 bg-white"
+                        : "border-border bg-card"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-medium text-zinc-900">
+                        <p className="text-sm font-medium text-foreground">
                           {art.filename}
                         </p>
-                        <p className="text-xs text-zinc-500">
+                        <p className="text-xs text-muted-foreground">
                           {supplier?.name ?? "Supplier"}
                         </p>
                       </div>
@@ -946,7 +946,7 @@ export function SuppliersUploadsTab({
                         {art.artifact_type === "certificate" && (
                           <Badge
                             variant="outline"
-                            className="border-zinc-200 bg-zinc-50 text-zinc-700"
+                            className="border-border bg-secondary/50 text-foreground/85"
                           >
                             Certificate
                           </Badge>
@@ -954,7 +954,7 @@ export function SuppliersUploadsTab({
                         {art.superseded_by_id && (
                           <Badge
                             variant="outline"
-                            className="border-zinc-200 bg-zinc-100 text-zinc-500"
+                            className="border-border bg-secondary text-muted-foreground"
                           >
                             Superseded
                           </Badge>
@@ -978,7 +978,7 @@ export function SuppliersUploadsTab({
                           <Button
                             size="xs"
                             variant="outline"
-                            className="border-zinc-200"
+                            className="border-border"
                             onClick={() => onSelectCitation(art)}
                           >
                             View Evidence
@@ -989,7 +989,7 @@ export function SuppliersUploadsTab({
 
                     {art.translated_text &&
                       art.translated_text !== art.raw_text && (
-                        <p className="rounded-md bg-zinc-50 px-2.5 py-2 text-xs text-zinc-700">
+                        <p className="rounded-md bg-secondary/50 px-2.5 py-2 text-xs text-foreground/85">
                           {art.translated_text.slice(0, 220)}
                           {art.translated_text.length > 220 ? "…" : ""}
                         </p>
@@ -1002,7 +1002,7 @@ export function SuppliersUploadsTab({
                           art.guardrail_details.revision_diff as Record<string, unknown>
                         ).length > 0
                     ) && (
-                      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] text-zinc-700">
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1.5 text-[11px] text-foreground/85">
                         <span className="font-medium">Revision changes:</span>
                         {Object.entries(
                           art.guardrail_details.revision_diff as Record<
@@ -1013,7 +1013,7 @@ export function SuppliersUploadsTab({
                           <Badge
                             key={k}
                             variant="outline"
-                            className="border-zinc-200 bg-white text-[11px] font-normal"
+                            className="border-border bg-card text-[11px] font-normal"
                           >
                             {humanizeField(k)}: {String(diff.from)} →{" "}
                             {String(diff.to)}
@@ -1033,7 +1033,7 @@ export function SuppliersUploadsTab({
                               className={`text-[11px] font-normal ${
                                 isMissing
                                   ? "border-amber-200 bg-amber-50 text-amber-800"
-                                  : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                                  : "border-border bg-secondary/50 text-foreground/85"
                               }`}
                             >
                               {humanizeField(k)}: {formatFieldValue(k, v)}

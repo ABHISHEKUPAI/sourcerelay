@@ -188,7 +188,7 @@ export function DecisionClarificationTab({
             <Button
               size="sm"
               variant="outline"
-              className="border-amber-300 bg-white text-amber-950 hover:bg-amber-100/50"
+              className="border-amber-300 bg-card text-amber-950 hover:bg-amber-100/50"
               onClick={() => onNavigateTab("spec")}
             >
               Revise Spec
@@ -196,7 +196,7 @@ export function DecisionClarificationTab({
             <Button
               size="sm"
               variant="outline"
-              className="border-amber-300 bg-white text-amber-950 hover:bg-amber-100/50"
+              className="border-amber-300 bg-card text-amber-950 hover:bg-amber-100/50"
               onClick={() => onNavigateTab("suppliers")}
             >
               Upload Another Quote
@@ -208,17 +208,17 @@ export function DecisionClarificationTab({
       {/* 1. Supplier Decision Summary (ranked by fewest critical blockers) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-zinc-900">
+          <h2 className="text-sm font-semibold text-foreground">
             Supplier Decision Summary
           </h2>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-muted-foreground">
             Ranked by fewest critical blockers
           </span>
         </div>
 
         {rankedReports.length === 0 ? (
-          <Card className="border-zinc-200 bg-white shadow-2xs">
-            <CardContent className="p-6 text-center text-xs text-zinc-500">
+          <Card className="border-border bg-card shadow-2xs">
+            <CardContent className="p-6 text-center text-xs text-muted-foreground">
               Upload supplier quotes first to review side-by-side decision
               summaries.
             </CardContent>
@@ -236,8 +236,8 @@ export function DecisionClarificationTab({
               return (
                 <Card
                   key={rep.supplier_id}
-                  className={`border-zinc-200 bg-white shadow-2xs transition-all ${
-                    isSelected ? "border-zinc-900 ring-1 ring-zinc-900" : ""
+                  className={`border-border bg-card shadow-2xs transition-all ${
+                    isSelected ? "border-primary ring-1 ring-primary" : ""
                   }`}
                 >
                   <CardHeader className="pb-2">
@@ -267,16 +267,16 @@ export function DecisionClarificationTab({
                             ? "Non-Compliant"
                             : "Insufficient Data"}
                       </Badge>
-                      <span className="font-mono text-sm font-semibold text-zinc-900">
+                      <span className="font-mono text-sm font-semibold text-foreground">
                         {rep.commercial_summary.unit_price_usd === MISSING_VALUE
                           ? "Price missing"
                           : `$${Number(rep.commercial_summary.unit_price_usd).toFixed(2)}`}
                       </span>
                     </div>
-                    <CardTitle className="pt-1 text-sm font-semibold text-zinc-900">
+                    <CardTitle className="pt-1 text-sm font-semibold text-foreground">
                       {rep.supplier_name}
                     </CardTitle>
-                    <CardDescription className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-zinc-500">
+                    <CardDescription className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-muted-foreground">
                       <span>
                         {openRisks === 0
                           ? "0 open risks"
@@ -312,7 +312,7 @@ export function DecisionClarificationTab({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="border border-zinc-200 px-2.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                          className="border border-border px-2.5 text-xs text-foreground/85 hover:bg-secondary/60"
                           onClick={() => onOpenCredibility(sup)}
                         >
                           Credibility
@@ -328,13 +328,13 @@ export function DecisionClarificationTab({
       </div>
 
       {/* 2. Multilingual Clarification Card */}
-      <Card className="border-zinc-200 bg-white shadow-2xs">
+      <Card className="border-border bg-card shadow-2xs">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-900">
-            <Languages className="size-4 text-zinc-700" />
+          <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <Languages className="size-4 text-foreground/85" />
             Multilingual Clarification
           </CardTitle>
-          <CardDescription className="text-xs text-zinc-500">
+          <CardDescription className="text-xs text-muted-foreground">
             Draft a clarification from open quote mismatches, review the English
             message, and generate spoken Hindi audio for your supplier.
           </CardDescription>
@@ -342,12 +342,12 @@ export function DecisionClarificationTab({
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="clarify-supplier" className="text-xs text-zinc-700">
+              <Label htmlFor="clarify-supplier" className="text-xs text-foreground/85">
                 Supplier
               </Label>
               <select
                 id="clarify-supplier"
-                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                className="flex h-8 w-full rounded-lg border border-border bg-card px-2.5 text-sm outline-none focus:border-primary"
                 value={activeSupplierId}
                 onChange={(e) => setSelectedSupplierId(e.target.value)}
               >
@@ -359,12 +359,12 @@ export function DecisionClarificationTab({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="clarify-speaker" className="text-xs text-zinc-700">
+              <Label htmlFor="clarify-speaker" className="text-xs text-foreground/85">
                 Hindi Voice
               </Label>
               <select
                 id="clarify-speaker"
-                className="flex h-8 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
+                className="flex h-8 w-full rounded-lg border border-border bg-card px-2.5 text-sm outline-none focus:border-primary"
                 value={speaker}
                 onChange={(e) => setSpeaker(e.target.value)}
               >
@@ -390,7 +390,7 @@ export function DecisionClarificationTab({
           )}
 
           {draftState && (
-            <div className="space-y-4 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4">
+            <div className="space-y-4 rounded-xl border border-border bg-secondary/45 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge
                   variant="outline"
@@ -401,20 +401,20 @@ export function DecisionClarificationTab({
               </div>
 
               {draftState.explanation_summary && (
-                <p className="rounded-lg border border-zinc-200 bg-white p-3 text-xs text-zinc-600">
-                  <strong className="text-zinc-900">Summary of Issues: </strong>
+                <p className="rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
+                  <strong className="text-foreground">Summary of Issues: </strong>
                   {draftState.explanation_summary}
                 </p>
               )}
 
               <div className="space-y-1.5">
-                <Label htmlFor="edited-english" className="text-xs text-zinc-700">
+                <Label htmlFor="edited-english" className="text-xs text-foreground/85">
                   English Clarification Draft (Editable)
                 </Label>
                 <Textarea
                   id="edited-english"
                   rows={4}
-                  className="border-zinc-200 bg-white text-sm"
+                  className="border-border bg-card text-sm"
                   value={editedEnglish}
                   onChange={(e) => setEditedEnglish(e.target.value)}
                 />
@@ -432,7 +432,7 @@ export function DecisionClarificationTab({
                 </Button>
                 <Button
                   variant="outline"
-                  className="border-zinc-200"
+                  className="border-border"
                   onClick={() => void handleDecision(false)}
                   disabled={approving}
                 >
@@ -455,29 +455,29 @@ export function DecisionClarificationTab({
 
               {approvalResult.approved && (
                 <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-1 rounded-lg border border-zinc-200 bg-white p-3.5 text-sm">
-                    <p className="text-xs font-medium text-zinc-500">
+                  <div className="space-y-1 rounded-lg border border-border bg-card p-3.5 text-sm">
+                    <p className="text-xs font-medium text-muted-foreground">
                       Approved English Message
                     </p>
-                    <p className="text-zinc-800">
+                    <p className="text-foreground">
                       {approvalResult.final_english}
                     </p>
                   </div>
                   {approvalResult.hindi_text && (
-                    <div className="space-y-1 rounded-lg border border-zinc-200 bg-white p-3.5 text-sm">
-                      <p className="text-xs font-medium text-zinc-500">
+                    <div className="space-y-1 rounded-lg border border-border bg-card p-3.5 text-sm">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Hindi Translation
                       </p>
-                      <p className="text-zinc-800">{approvalResult.hindi_text}</p>
+                      <p className="text-foreground">{approvalResult.hindi_text}</p>
                     </div>
                   )}
                 </div>
               )}
 
               {approvalResult.audio_base64 && approvalResult.audio_mime_type && (
-                <div className="space-y-2 rounded-lg border border-zinc-200 bg-white p-3.5">
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-700">
-                    <Volume2 className="size-3.5 text-zinc-700" />
+                <div className="space-y-2 rounded-lg border border-border bg-card p-3.5">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-foreground/85">
+                    <Volume2 className="size-3.5 text-foreground/85" />
                     Spoken Hindi Clarification
                   </p>
                   <audio

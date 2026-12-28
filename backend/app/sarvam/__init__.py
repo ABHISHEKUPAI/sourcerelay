@@ -26,6 +26,7 @@ from app.sarvam.reasoning import (
     extract_credibility_signals_batch,
     extract_supplier_candidates_batch,
     extract_terms_from_text,
+    extract_trade_expos_batch,
     parse_buyer_intake,
 )
 from app.sarvam.saaras import TranscriptionResult, transcribe_audio
@@ -59,6 +60,7 @@ __all__ = [
     "extract_quotation_from_document",
     "extract_supplier_candidates_batch",
     "extract_terms_from_text",
+    "extract_trade_expos_batch",
     "inspect_untrusted_text",
     "parse_buyer_intake",
     "parse_document_layout",

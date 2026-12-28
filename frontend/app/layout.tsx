@@ -1,32 +1,35 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Bricolage_Grotesque, Spline_Sans_Mono } from "next/font/google";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
-const inter = Inter({
+const bricolage = Bricolage_Grotesque({
   variable: "--font-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const splineMono = Spline_Sans_Mono({
   variable: "--font-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: "SourceRelay — Sourcing Intelligence",
+  title: "SourceRelay — Catch Factory Quote Traps Before You Pay",
   description:
-    "Verified manufacturing decisions from multilingual supplier quotes.",
+    "Multilingual Indian manufacturing sourcing intelligence powered by Sarvam AI and deterministic compliance verification.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${bricolage.variable} ${splineMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-zinc-50 font-sans text-zinc-900 flex flex-col">
+      <body className="flex min-h-full flex-col bg-background font-sans text-foreground selection:bg-emerald-200/60 selection:text-emerald-950 dark:selection:bg-emerald-900/60 dark:selection:text-emerald-100">
         <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>

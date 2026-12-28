@@ -451,3 +451,29 @@ class ProjectDetailRead(ProjectRead):
     artifacts: list[ArtifactRead] = Field(default_factory=list)
     deviations: list[DeviationRead] = Field(default_factory=list)
     audit_events: list[AuditEventRead] = Field(default_factory=list)
+
+
+ExpoCategory = Literal["all", "apparel", "packaging", "engineering", "handicrafts"]
+
+
+class TradeExpoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    category: str
+    name: str
+    dates_text: str
+    city: str
+    organizer: str
+    summary: str
+    source_url: str
+    is_fallback: bool
+    fetched_at: datetime
+
+
+class TradeExpoListResponse(BaseModel):
+    category: str
+    cached: bool
+    is_fallback: bool
+    fetched_at: datetime | None = None
+    expos: list[TradeExpoRead] = Field(default_factory=list)

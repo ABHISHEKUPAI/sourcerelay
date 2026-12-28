@@ -376,3 +376,31 @@ class ClarificationDraft(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )
+
+
+class TradeExpo(Base):
+    """
+    Daily-cached Indian trade expos & buyer-seller meets scoped by category
+    (`all`, `apparel`, `packaging`, `engineering`, `handicrafts`).
+    """
+
+    __tablename__ = "trade_expos"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    dates_text: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="Check official site"
+    )
+    city: Mapped[str] = mapped_column(String(120), nullable=False, default="India")
+    organizer: Mapped[str] = mapped_column(
+        String(160), nullable=False, default="Trade Organizer"
+    )
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    source_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    is_fallback: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, index=True
+    )
