@@ -576,6 +576,12 @@ export function getProject(projectId: string): Promise<ProjectDetail> {
   return requestJson<ProjectDetail>(`/api/projects/${projectId}`);
 }
 
+export function resetProjectDemo(projectId: string): Promise<ProjectDetail> {
+  return requestJson<ProjectDetail>(`/api/projects/${projectId}/demo/reset`, {
+    method: "POST",
+  });
+}
+
 export function submitMultimodalIntake(
   projectId: string,
   params: {

@@ -56,13 +56,30 @@ def main() -> None:
             "Buyer: Thames Streetwear Ltd. (London, United Kingdom)",
             "Product: Customised Oversized Single-Jersey T-Shirt",
             "Unit Price: $4.35 USD per piece",
-            "Fabric Spec: 220 GSM (+/- 5 GSM), 100% Combed Ring-Spun Cotton",
+            "Fabric Spec: 220 GSM, 100% Combed Ring-Spun Cotton",
             "Custom Neck Labels: Included (custom woven neck + care label stitched)",
             "MOQ: 1000 pieces",
             "Lead Time: 24 days from artwork & lab-dip approval",
+            "Payment Terms: 30% advance, 70% against Bill of Lading",
+            "Freight & Incoterm: Pending confirmation (ex-Tiruppur factory price; UK freight not yet quoted).",
+            "Exclusions: None (woven neck labels and export carton packing included).",
+        ],
+    )
+
+    _write_pdf(
+        FIXTURES_DIR / "noyyal_cotton_initial_quote.pdf",
+        "NOYYAL COTTON EXPORTS — QUOTATION #NCE-2026-108",
+        [
+            "Supplier Type: Direct Manufacturer (Mangalam Road Industrial Estate, Tiruppur)",
+            "Buyer: Thames Streetwear Ltd. (London, United Kingdom)",
+            "Product: Customised Oversized Combed Cotton T-Shirt",
+            "Unit Price: $4.20 USD per piece",
+            "Fabric Spec: 220 GSM, 100% Combed Cotton Single Jersey",
+            "Custom Neck Labels: Included in unit price (no extra charge)",
+            "MOQ: 1000 pieces",
+            "Lead Time: 25 days from order confirmation",
             "Incoterm: CIF London (London Gateway Port)",
             "Payment Terms: 30% advance, 70% against Bill of Lading",
-            "Exclusions: None (woven neck labels and export carton packing included).",
         ],
     )
 
@@ -108,17 +125,20 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    # Generate real Hindi WAV via Sarvam bulbul:v4-flash if key is configured
-    get_settings().require_sarvam_api_key()
-    tts = synthesize_speech(
-        HINDI_VOICE_SCRIPT,
-        language_code="hi-IN",
-        speaker="shubh_hi_customer",
-        output_audio_codec="wav",
-    )
     wav_path = FIXTURES_DIR / "noyyal_cotton_hindi_voice_note.wav"
-    wav_path.write_bytes(base64.b64decode(tts.audio_base64))
-    print(f"Generated fixtures in {FIXTURES_DIR} (WAV={tts.size_bytes} bytes)")
+    if not wav_path.exists():
+        # Generate real Hindi WAV via Sarvam bulbul:v4-flash if key is configured
+        get_settings().require_sarvam_api_key()
+        tts = synthesize_speech(
+            HINDI_VOICE_SCRIPT,
+            language_code="hi-IN",
+            speaker="shubh_hi_customer",
+            output_audio_codec="wav",
+        )
+        wav_path.write_bytes(base64.b64decode(tts.audio_base64))
+        print(f"Generated fixtures in {FIXTURES_DIR} (WAV={tts.size_bytes} bytes)")
+    else:
+        print(f"Generated PDF fixtures in {FIXTURES_DIR} (reused existing {wav_path.name})")
 
 
 if __name__ == "__main__":

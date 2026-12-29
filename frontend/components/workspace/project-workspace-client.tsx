@@ -8,6 +8,7 @@ import {
   Bot,
   ChevronDown,
   MapPin,
+  RotateCcw,
   ShieldAlert,
 } from "lucide-react";
 
@@ -42,6 +43,7 @@ import {
   getProjectComparison,
   listSuppliers,
 } from "@/lib/api";
+import { replayTiruppurDemoScenario } from "@/lib/demo-replay";
 
 export function ProjectWorkspaceClient({
   params,
@@ -81,6 +83,7 @@ export function ProjectWorkspaceClient({
   const [dossierSupplierId, setDossierSupplierId] = useState<string | null>(
     null
   );
+  const [replayingDemo, setReplayingDemo] = useState<string | null>(null);
 
   const reloadWorkspace = useCallback(async () => {
     try {
@@ -177,6 +180,29 @@ export function ProjectWorkspaceClient({
   const quarantinedCount = project.artifacts.filter(
     (a) => a.guardrail_status !== "safe"
   ).length;
+  const hasTiruppurDemoSuppliers = suppliers.some(
+    (s) => s.slug === "kaveri-knitwear-mills"
+  );
+
+  const handleResetReplayDemo = async () => {
+    setReplayingDemo("Resetting workspace…");
+    try {
+      await replayTiruppurDemoScenario({
+        projectId: project.id,
+        suppliers,
+        resetFirst: true,
+        onProgress: (msg) => setReplayingDemo(msg),
+      });
+      await reloadWorkspace();
+      setActiveTab("matrix");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to replay Tiruppur demo"
+      );
+    } finally {
+      setReplayingDemo(null);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -290,8 +316,23 @@ export function ProjectWorkspaceClient({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <SarvamNavbarBadge />
+            {hasTiruppurDemoSuppliers && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={replayingDemo !== null}
+                onClick={() => void handleResetReplayDemo()}
+                className="rounded-xl border-border bg-card text-foreground hover:bg-secondary"
+              >
+                <RotateCcw
+                  className={`size-3.5 ${replayingDemo ? "animate-spin" : ""}`}
+                />
+                {replayingDemo ?? "Reset / Replay Demo"}
+              </Button>
+            )}
             <Button
               variant="default"
               size="sm"

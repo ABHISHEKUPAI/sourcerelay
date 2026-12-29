@@ -52,6 +52,7 @@ import {
 } from "@/lib/api";
 import { formatFieldValue, formatSupplierType, humanizeField } from "@/lib/labels";
 import { getCredibilitySummary } from "@/lib/credibility";
+import { replayTiruppurDemoScenario } from "@/lib/demo-replay";
 
 interface SuppliersUploadsTabProps {
   projectId: string;
@@ -312,75 +313,19 @@ export function SuppliersUploadsTab({
   const handleLoadSampleDemoFiles = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
-
-    const kaveri = suppliers.find((s) => s.slug === "kaveri-knitwear-mills");
-    const deccan = suppliers.find((s) => s.slug === "deccan-apparel-sourcing");
-    const noyyal = suppliers.find((s) => s.slug === "noyyal-cotton-exports");
-
-    const samplePlan: Array<{
-      supplier: Supplier | undefined;
-      path: string;
-      filename: string;
-      mime: string;
-      type: DetectedArtifactType;
-      lang: string;
-    }> = [
-      {
-        supplier: kaveri,
-        path: "/demo_fixtures/kaveri_knitwear_compliant_quote.pdf",
-        filename: "kaveri_knitwear_compliant_quote.pdf",
-        mime: "application/pdf",
-        type: "quotation_pdf",
-        lang: "en-IN",
-      },
-      {
-        supplier: deccan,
-        path: "/demo_fixtures/deccan_apparel_200gsm_trap_quote.pdf",
-        filename: "deccan_apparel_200gsm_trap_quote.pdf",
-        mime: "application/pdf",
-        type: "quotation_pdf",
-        lang: "en-IN",
-      },
-      {
-        supplier: noyyal,
-        path: "/demo_fixtures/noyyal_cotton_hindi_voice_note.wav",
-        filename: "noyyal_cotton_hindi_voice_note.wav",
-        mime: "audio/wav",
-        type: "voice_note",
-        lang: "hi-IN",
-      },
-    ];
-
-    const existingNames = new Set(artifacts.map((a) => a.filename));
-    let uploadedCount = 0;
-
     try {
-      for (const item of samplePlan) {
-        if (!item.supplier || existingNames.has(item.filename)) {
-          continue;
-        }
-        setLoadingSample(`Uploading ${item.filename}…`);
-        const res = await fetch(item.path);
-        if (!res.ok) {
-          throw new Error(`Could not load sample file ${item.filename}`);
-        }
-        const blob = await res.blob();
-        const sampleFile = new File([blob], item.filename, {
-          type: item.mime,
-        });
-        await uploadSupplierArtifact(projectId, {
-          supplierId: item.supplier.id,
-          artifactType: item.type,
-          sourceLanguage: item.lang,
-          file: sampleFile,
-        });
-        uploadedCount += 1;
-      }
+      const uploadedCount = await replayTiruppurDemoScenario({
+        projectId,
+        suppliers,
+        existingArtifacts: artifacts,
+        resetFirst: false,
+        onProgress: (msg) => setLoadingSample(msg),
+      });
 
       setSuccessMsg(
         uploadedCount > 0
-          ? `Loaded and analyzed ${uploadedCount} sample supplier file(s).`
-          : "All sample demo files are already uploaded for this project."
+          ? `Loaded and analyzed ${uploadedCount} Tiruppur demo file(s) (200 GSM trap, missing freight, MOQ PDF/voice contradiction, and Prism injection fixture).`
+          : "All Tiruppur demo files are already loaded for this project."
       );
       await onUpdated();
     } catch (err) {

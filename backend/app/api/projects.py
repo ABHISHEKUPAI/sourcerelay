@@ -5,11 +5,21 @@ Project and versioned ProductSpec REST endpoints (`backend/app/api/projects.py`)
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import SarvamConfigurationError
-from app.db.models import Project
+from app.db.models import (
+    Artifact,
+    ArtifactChunk,
+    AuditEvent,
+    ClarificationDraft,
+    Deviation,
+    ProductSpec,
+    Project,
+    Supplier,
+)
+from app.db.seed import DEFAULT_DEMO_MISSING_FIELDS, DEFAULT_DEMO_SPEC_DATA, DEMO_PROJECT_TITLE, seed_database
 from app.db.session import get_db
 from app.sarvam.client import SarvamServiceError
 from app.schemas.sourcing import (
@@ -184,3 +194,55 @@ def update_project_spec(
     db.commit()
     db.refresh(spec)
     return spec
+
+
+@router.post("/{project_id}/demo/reset", response_model=ProjectDetailRead)
+def reset_project_demo_state(
+    project_id: UUID,
+    db: Session = Depends(get_db),
+) -> Project:
+    """
+    Reset a project workspace cleanly back to Spec v1, wipe uploaded artifacts,
+    deviations, chunks, clarification drafts, and project-scoped suppliers,
+    and re-seed curated demo supplier profiles for clean Reset / Replay Demo.
+    """
+    project = _load_project_or_404(db, project_id)
+
+    db.execute(delete(ArtifactChunk).where(ArtifactChunk.project_id == project_id))
+    db.execute(delete(ClarificationDraft).where(ClarificationDraft.project_id == project_id))
+    db.execute(delete(Deviation).where(Deviation.project_id == project_id))
+    db.execute(delete(Artifact).where(Artifact.project_id == project_id))
+    db.execute(delete(AuditEvent).where(AuditEvent.project_id == project_id))
+    db.execute(delete(Supplier).where(Supplier.project_id == project_id))
+    db.execute(
+        delete(ProductSpec).where(
+            ProductSpec.project_id == project_id,
+            ProductSpec.version > 1,
+        )
+    )
+
+    v1_spec = db.scalar(
+        select(ProductSpec).where(
+            ProductSpec.project_id == project_id,
+            ProductSpec.version == 1,
+        )
+    )
+    if v1_spec is not None:
+        v1_spec.is_active = True
+        if project.title == DEMO_PROJECT_TITLE:
+            v1_spec.spec_data = DEFAULT_DEMO_SPEC_DATA
+            v1_spec.missing_fields = DEFAULT_DEMO_MISSING_FIELDS
+    project.active_spec_version = 1
+
+    seed_database(db)
+    db.add(
+        AuditEvent(
+            project_id=project_id,
+            event_type="spec_created",
+            actor="buyer",
+            summary="Workspace reset to Spec v1 for clean demo replay.",
+            payload={"spec_version": 1},
+        )
+    )
+    db.commit()
+    return _load_project_or_404(db, project_id)
