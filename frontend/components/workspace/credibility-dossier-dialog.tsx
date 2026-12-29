@@ -31,6 +31,8 @@ import {
   uploadSupplierArtifact,
 } from "@/lib/api";
 import {
+  TRUST_STATUS_BADGE_CLASS,
+  buildSupplierTrustDimensions,
   getCredibilitySummary,
   normalizeCredibilityProfile,
 } from "@/lib/credibility";
@@ -102,6 +104,7 @@ export function CredibilityDossierDialog({
 
   const profile = normalizeCredibilityProfile(supplier);
   const summary = getCredibilitySummary(supplier);
+  const trustDimensions = buildSupplierTrustDimensions(supplier);
   const isDemoPreset =
     supplier.project_id == null ||
     supplier.profile_metadata?.is_demo_data === true;
@@ -179,7 +182,7 @@ export function CredibilityDossierDialog({
             </Badge>
           </div>
           <DialogDescription className="text-xs text-muted-foreground">
-            {supplier.cluster} · Verification &amp; Credibility Dossier
+            {supplier.cluster} · 8-Dimension Supplier Trust Profile (strict evidence-only labels)
           </DialogDescription>
           {isDemoPreset && (
             <p className="rounded-lg border border-border bg-secondary/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
@@ -200,6 +203,42 @@ export function CredibilityDossierDialog({
         )}
 
         <div className="space-y-5">
+          {/* 8-Dimension Honest Supplier Trust Matrix */}
+          <section className="space-y-2.5 rounded-xl border border-border bg-secondary/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-foreground/85">
+                <ShieldCheck className="size-3.5 text-primary" />
+                8-Dimension Evidence Matrix
+              </h3>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                No fake generic &quot;Verified Supplier&quot; badges
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {trustDimensions.map((dim) => (
+                <div
+                  key={dim.key}
+                  className="space-y-1 rounded-lg border border-border bg-card p-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-semibold text-foreground">
+                      {dim.label}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={`h-4 px-1.5 font-mono text-[9px] font-semibold ${TRUST_STATUS_BADGE_CLASS[dim.status]}`}
+                    >
+                      {dim.status}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {dim.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {/* 1. Legal & Export Identity */}
           <section className="space-y-2.5 rounded-xl border border-border p-4">
             <div className="flex items-center justify-between gap-2">

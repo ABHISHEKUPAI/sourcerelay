@@ -335,7 +335,7 @@ export function DecisionClarificationTab({
                           className="border border-border px-2.5 text-xs text-foreground/85 hover:bg-secondary/60"
                           onClick={() => onOpenCredibility(sup)}
                         >
-                          Credibility
+                          Trust Profile
                         </Button>
                       )}
                     </div>

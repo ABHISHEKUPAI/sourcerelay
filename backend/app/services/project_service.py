@@ -510,6 +510,23 @@ def ingest_supplier_artifact(
                 ),
             }
         )
+        upper_cert_type = cert_type.upper()
+        if "IEC" in upper_cert_type or "IMPORT EXPORT" in upper_cert_type:
+            legal["iec_status"] = (
+                "needs_review"
+                if (is_expired or entity_matches is False)
+                else "document_provided"
+            )
+            legal["iec_artifact_id"] = str(artifact.id)
+        if "GST" in upper_cert_type:
+            legal["gst_doc_status"] = (
+                "needs_review"
+                if (is_expired or entity_matches is False)
+                else "document_provided"
+            )
+            legal["gst_doc_artifact_id"] = str(artifact.id)
+            if cert_number != MISSING_VALUE and not legal.get("gstin"):
+                legal["gstin"] = cert_number
         supplier.credibility_profile = {
             "legal_identity": legal,
             "expos_and_councils": list(profile.get("expos_and_councils") or []),

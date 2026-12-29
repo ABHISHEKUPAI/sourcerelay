@@ -117,7 +117,7 @@ CERTIFICATE_EXTRACTION_SCHEMA: dict[str, Any] = {
     "properties": {
         "cert_type": {
             "type": "string",
-            "description": "Certification standard or name (e.g., GOTS, OEKO-TEX Standard 100, ISO 9001:2015, SA8000, WRAP, Sedex), or null if absent.",
+            "description": "Certification or registration standard (e.g., ISO 9001:2015, GOTS, OEKO-TEX Standard 100, IEC, GST Registration, SA8000, WRAP, Sedex), or null if absent.",
         },
         "cert_number": {
             "type": "string",

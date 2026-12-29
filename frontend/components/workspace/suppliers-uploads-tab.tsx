@@ -91,6 +91,7 @@ export function SuppliersUploadsTab({
   );
   const [file, setFile] = useState<File | null>(null);
   const [textMode, setTextMode] = useState<boolean>(false);
+  const [uploadAsCertificate, setUploadAsCertificate] = useState<boolean>(false);
   const [textBody, setTextBody] = useState<string>("");
   const [isRevision, setIsRevision] = useState<boolean>(false);
   const [uploading, setUploading] = useState(false);
@@ -274,11 +275,13 @@ export function SuppliersUploadsTab({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const detectedType: DetectedArtifactType = textMode
-        ? "text_message"
-        : file
-          ? detectArtifactType(file)
-          : "quotation_pdf";
+      const detectedType = textMode
+        ? ("text_message" as const)
+        : uploadAsCertificate
+          ? ("certificate" as const)
+          : file
+            ? detectArtifactType(file)
+            : ("quotation_pdf" as const);
 
       const artifact = await uploadSupplierArtifact(projectId, {
         supplierId: activeSupplierId,
@@ -292,6 +295,7 @@ export function SuppliersUploadsTab({
       setFile(null);
       setTextBody("");
       setIsRevision(false);
+      setUploadAsCertificate(false);
       setSuccessMsg(
         artifact.guardrail_status === "flagged_injection"
           ? `Blocked "${artifact.filename}" — hidden prompt instructions detected.`
@@ -766,7 +770,7 @@ export function SuppliersUploadsTab({
                           }}
                           className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/85 transition-colors hover:border-border hover:bg-secondary/60 hover:text-foreground"
                         >
-                          Credibility
+                          Trust Profile
                         </button>
                       )}
                     </div>
@@ -881,6 +885,19 @@ export function SuppliersUploadsTab({
               >
                 {textMode ? "Upload a file instead" : "Or paste a text message"}
               </button>
+
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="size-3.5 rounded border-border accent-primary"
+                  checked={uploadAsCertificate}
+                  onChange={(e) => {
+                    setUploadAsCertificate(e.target.checked);
+                    if (e.target.checked) setTextMode(false);
+                  }}
+                />
+                <span>Certificate PDF (ISO / GOTS / OEKO-TEX / IEC / GST)</span>
+              </label>
 
               <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                 <input
