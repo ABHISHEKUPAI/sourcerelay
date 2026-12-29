@@ -312,17 +312,21 @@ def explain_deviations_and_draft_clarification(
     spec_data: dict[str, Any],
     supplier_name: str,
     deviations: list[dict[str, Any]],
+    selected_issues: list[dict[str, Any]] | None = None,
 ) -> ClarificationDraftResult:
     """
     Explain already-computed deterministic deviations and draft a clear, polite
-    buyer clarification message in English for human review before Hindi translation.
+    buyer clarification message in English for human review before translation.
     """
     system_prompt = (
         "You are a sourcing operations advisor. Do NOT invent new numbers, "
         "recalculate differences, or echo the input JSON. Summarize ONLY the "
         "deterministic deviations provided and draft a concise, polite clarification "
-        "message (3-5 sentences) from the buyer to the Indian supplier asking them "
+        "message (3-6 sentences) from the buyer to the Indian supplier asking them "
         "to confirm or revise those exact points. "
+        "If `priority_selected_issues` are provided with source citations, prioritize "
+        "those exact issues and cite the source document/page/timestamp inline "
+        "(e.g., 'per your quote.pdf p.1' or 'per your voice note 00:00-00:18'). "
         "Return ONLY a JSON object with exactly two string keys: "
         "`explanation_summary` and `english_clarification`."
     )
@@ -334,6 +338,16 @@ def explain_deviations_and_draft_clarification(
             "expected": d.get("expected_value"),
             "observed": d.get("observed_value"),
             "reason": d.get("explanation"),
+            "citations": [
+                {
+                    "doc": ev.get("document_name"),
+                    "page": ev.get("page"),
+                    "timestamp": ev.get("audio_timestamp"),
+                    "snippet": ev.get("raw_snippet"),
+                }
+                for ev in (d.get("evidence") or [])[:2]
+                if isinstance(ev, dict)
+            ],
         }
         for d in deviations
     ]
@@ -341,10 +355,9 @@ def explain_deviations_and_draft_clarification(
         {
             "supplier_name": supplier_name,
             "target_quantity": spec_data.get("quantity"),
-            "target_gsm": spec_data.get("target_gsm"),
-            "cotton_pct": spec_data.get("cotton_pct"),
-            "custom_neck_labels_included": spec_data.get("custom_neck_labels_included"),
             "destination": spec_data.get("destination"),
+            "technical_specs": spec_data.get("technical_specs") or [],
+            "priority_selected_issues": selected_issues or [],
             "deviations": compact_deviations,
         },
         ensure_ascii=False,

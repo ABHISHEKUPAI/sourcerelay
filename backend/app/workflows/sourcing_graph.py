@@ -42,6 +42,7 @@ class SourcingGraphState(TypedDict, total=False):
     ingest_payload: dict[str, Any] | None
     spec_version: int
     ingested_artifact_id: str | None
+    selected_issues: list[dict[str, Any]] | None
     comparison_reports: list[dict[str, Any]]
     explanation_summary: str
     draft_english: str
@@ -284,6 +285,7 @@ def compare_node(state: SourcingGraphState) -> SourcingGraphState:
             spec_data=spec.spec_data,
             supplier_name=supplier_name,
             deviations=deviations_for_draft,
+            selected_issues=state.get("selected_issues"),
         )
 
         return {
@@ -345,6 +347,7 @@ def start_clarification_hitl(
     thread_id: str,
     project_id: str,
     supplier_id: str,
+    selected_issues: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run `intake -> ingest -> compare -> clarify(interrupt)` and persist draft in DB."""
     config = {"configurable": {"thread_id": thread_id}}
@@ -354,6 +357,7 @@ def start_clarification_hitl(
             "supplier_id": supplier_id,
             "intake_payload": None,
             "ingest_payload": None,
+            "selected_issues": selected_issues,
         },
         config=config,
     )

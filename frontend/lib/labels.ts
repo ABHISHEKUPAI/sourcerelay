@@ -64,6 +64,7 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   compliance_evaluated: "Compliance Check",
   clarification_approved_and_synthesized: "Hindi Voice Sent",
   clarification_rejected: "Draft Declined",
+  po_draft_generated: "Draft PO Preview",
   rag_question_answered: "Assistant Q&A",
 };
 

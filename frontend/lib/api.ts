@@ -754,18 +754,101 @@ export function getPendingClarifications(
   );
 }
 
+export interface SelectedIssueCitation {
+  id: string;
+  label: string;
+  field_name: string;
+  rule_code: string;
+  expected_value: string;
+  observed_value: string;
+  explanation: string;
+  citations: Array<{
+    document_name: string;
+    page?: number | null;
+    audio_timestamp?: string | null;
+    raw_snippet: string;
+  }>;
+}
+
+export interface PoCaveat {
+  severity: "critical" | "warning" | "info";
+  axis: string;
+  rule_code: string;
+  field_name: string;
+  message: string;
+}
+
+export interface PoSafetyCheckResult {
+  supplier_id: string;
+  supplier_name: string;
+  spec_version: number;
+  has_caveats: boolean;
+  critical_count: number;
+  warning_count: number;
+  caveats: PoCaveat[];
+}
+
 export function draftClarification(
   projectId: string,
-  supplierId: string
+  supplierId: string,
+  selectedIssues: SelectedIssueCitation[] = []
 ): Promise<ClarificationDraftResponse> {
   return requestJson<ClarificationDraftResponse>(
     `/api/projects/${projectId}/clarify/draft`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ supplier_id: supplierId }),
+      body: JSON.stringify({
+        supplier_id: supplierId,
+        selected_issues: selectedIssues,
+      }),
     }
   );
+}
+
+export function checkPoDraftSafety(
+  projectId: string,
+  supplierId: string
+): Promise<PoSafetyCheckResult> {
+  return requestJson<PoSafetyCheckResult>(
+    `/api/projects/${projectId}/documents/po-draft/check?supplier_id=${encodeURIComponent(
+      supplierId
+    )}`
+  );
+}
+
+export async function downloadPoDraftPdf(
+  projectId: string,
+  supplierId: string,
+  confirmWithCaveats = false
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/projects/${projectId}/documents/po-draft`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        supplier_id: supplierId,
+        confirm_with_caveats: confirmWithCaveats,
+      }),
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body.detail) message = body.detail;
+    } catch {
+      // ignore non-json
+    }
+    throw new Error(message);
+  }
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="([^"]+)"/i.exec(disposition);
+  const filename = match?.[1] ?? "SourceRelay_DRAFT_PO.pdf";
+  const blob = await response.blob();
+  return { blob, filename };
 }
 
 export function approveClarification(

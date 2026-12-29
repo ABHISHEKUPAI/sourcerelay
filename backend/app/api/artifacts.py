@@ -7,7 +7,7 @@ import re
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ from app.services.landed_cost import (
     LandedCostInputs,
     estimate_supplier_landed_cost,
 )
+from app.services.po_draft import evaluate_po_safety_gate, render_po_draft_pdf
 from app.services.project_service import (
     get_active_spec,
     ingest_supplier_artifact,
@@ -549,3 +550,166 @@ def estimate_project_landed_costs(
         for r in reports
     ]
     return {"project_id": str(project_id), "estimates": estimates}
+
+
+class PoDraftRequest(BaseModel):
+    supplier_id: UUID
+    confirm_with_caveats: bool = False
+
+
+def _serialize_safety_check(check) -> dict:
+    return {
+        "supplier_id": check.supplier_id,
+        "supplier_name": check.supplier_name,
+        "spec_version": check.spec_version,
+        "has_caveats": check.has_caveats,
+        "critical_count": check.critical_count,
+        "warning_count": check.warning_count,
+        "caveats": [
+            {
+                "severity": c.severity,
+                "axis": c.axis,
+                "rule_code": c.rule_code,
+                "field_name": c.field_name,
+                "message": c.message,
+            }
+            for c in check.caveats
+        ],
+    }
+
+
+@router.get("/projects/{project_id}/documents/po-draft/check")
+def check_po_draft_safety(
+    project_id: UUID,
+    supplier_id: UUID = Query(...),
+    db: Session = Depends(get_db),
+):
+    """Run the deterministic Pre-Draft Safety Check before generating a Draft PO PDF."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail=f"Supplier {supplier_id} not found")
+
+    spec = get_active_spec(db, project)
+    reports = recompute_project_compliance(db, project)
+    db.commit()
+
+    target_report = next(
+        (r for r in reports if r.supplier_id == str(supplier_id)), None
+    )
+    check = evaluate_po_safety_gate(
+        report=target_report,
+        supplier_id=str(supplier_id),
+        supplier_name=supplier.name,
+        spec_version=spec.version,
+    )
+    return _serialize_safety_check(check)
+
+
+@router.post("/projects/{project_id}/documents/po-draft")
+def generate_po_draft_pdf(
+    project_id: UUID,
+    payload: PoDraftRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Generate a downloadable `DRAFT — FOR REVIEW` Purchase Order Preview PDF.
+    Enforces the Pre-Draft Safety Gate unless `confirm_with_caveats=True`.
+    """
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    supplier = db.get(Supplier, payload.supplier_id)
+    if supplier is None:
+        raise HTTPException(
+            status_code=404, detail=f"Supplier {payload.supplier_id} not found"
+        )
+
+    spec = get_active_spec(db, project)
+    reports = recompute_project_compliance(db, project)
+    target_report = next(
+        (r for r in reports if r.supplier_id == str(payload.supplier_id)), None
+    )
+    safety_check = evaluate_po_safety_gate(
+        report=target_report,
+        supplier_id=str(payload.supplier_id),
+        supplier_name=supplier.name,
+        spec_version=spec.version,
+    )
+
+    if safety_check.has_caveats and not payload.confirm_with_caveats:
+        db.commit()
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": "Unresolved deviations, contradictions, or missing terms detected. Confirm open caveats before generating Draft PO.",
+                "requires_confirmation": True,
+                "safety_check": _serialize_safety_check(safety_check),
+            },
+        )
+
+    quote_artifacts = list(
+        db.scalars(
+            select(Artifact)
+            .where(
+                Artifact.project_id == project_id,
+                Artifact.supplier_id == payload.supplier_id,
+                Artifact.guardrail_status == "safe",
+                Artifact.superseded_by_id.is_(None),
+                Artifact.artifact_type != "certificate",
+            )
+            .order_by(Artifact.created_at.asc())
+        ).all()
+    )
+    art_dicts = [
+        {"filename": a.filename, "spec_version": a.spec_version}
+        for a in quote_artifacts
+    ]
+
+    gstin = (supplier.credibility_profile or {}).get("legal_identity", {}).get(
+        "gstin"
+    ) or (supplier.profile_metadata or {}).get("gstin")
+    destination = f"{project.destination_city}, {project.destination_country}"
+    pdf_bytes = render_po_draft_pdf(
+        project_title=project.title,
+        buyer_company=project.buyer_company,
+        destination=destination,
+        spec_version=spec.version,
+        spec_data=spec.spec_data,
+        supplier_name=supplier.name,
+        supplier_cluster=supplier.cluster,
+        supplier_type=supplier.supplier_type,
+        supplier_gstin=str(gstin) if gstin else None,
+        report=target_report,
+        quote_artifacts=art_dicts,
+        safety_check=safety_check,
+    )
+
+    db.add(
+        AuditEvent(
+            project_id=project_id,
+            supplier_id=supplier.id,
+            event_type="po_draft_generated",
+            actor="buyer",
+            summary=(
+                f"Generated DRAFT — FOR REVIEW Purchase Order PDF for {supplier.name} "
+                f"(Spec v{spec.version}, {len(safety_check.caveats)} open caveat(s))."
+            ),
+            payload={
+                "spec_version": spec.version,
+                "caveats_count": len(safety_check.caveats),
+                "confirmed_with_caveats": payload.confirm_with_caveats,
+            },
+        )
+    )
+    db.commit()
+
+    safe_slug = re.sub(r"[^a-z0-9]+", "-", supplier.name.lower()).strip("-")[:40] or "supplier"
+    filename = f"SourceRelay_DRAFT_PO_{safe_slug}_v{spec.version}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

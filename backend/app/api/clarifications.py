@@ -2,10 +2,11 @@
 Durable HITL Clarification routes backed by LangGraph + PostgreSQL `clarification_drafts`.
 """
 
+from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/api/projects", tags=["clarifications"])
 
 class ClarificationDraftRequest(BaseModel):
     supplier_id: UUID
+    selected_issues: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ClarificationApproveRequest(BaseModel):
@@ -98,6 +100,7 @@ def draft_supplier_clarification(
             thread_id=thread_id,
             project_id=str(project_id),
             supplier_id=str(payload.supplier_id),
+            selected_issues=payload.selected_issues or None,
         )
     except Exception as exc:
         raise _map_error(exc) from exc
