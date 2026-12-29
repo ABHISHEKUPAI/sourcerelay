@@ -198,11 +198,93 @@ export interface SupplierCredibilityCheckResponse {
   supplier: Supplier;
 }
 
+export type SupportedLanguageCode =
+  | "hi-IN"
+  | "ta-IN"
+  | "gu-IN"
+  | "ml-IN"
+  | "en-IN";
+
+export const LANGUAGE_ROUTING: Record<
+  SupportedLanguageCode,
+  {
+    label: string;
+    shortLabel: string;
+    speakers: Array<{ id: string; label: string }>;
+  }
+> = {
+  "hi-IN": {
+    label: "Hindi (हिन्दी)",
+    shortLabel: "Hindi",
+    speakers: [
+      { id: "shubh_hi_customer", label: "Shubh (Hindi)" },
+      { id: "ritu_hi_conversation", label: "Ritu (Hindi)" },
+      { id: "aditya_hi_conversational", label: "Aditya (Hindi)" },
+    ],
+  },
+  "ta-IN": {
+    label: "Tamil (தமிழ்)",
+    shortLabel: "Tamil",
+    speakers: [
+      { id: "gokul_ta_narration", label: "Gokul (Tamil)" },
+      { id: "vijay_ta_narration", label: "Vijay (Tamil)" },
+      { id: "aravind_ta_ads", label: "Aravind (Tamil)" },
+    ],
+  },
+  "gu-IN": {
+    label: "Gujarati (ગુજરાતી)",
+    shortLabel: "Gujarati",
+    speakers: [
+      { id: "pooja_gu_customer", label: "Pooja (Gujarati)" },
+      { id: "bhavik_gu_conversation", label: "Bhavik (Gujarati)" },
+      { id: "pooja_gu_conversational", label: "Pooja Conversational" },
+    ],
+  },
+  "ml-IN": {
+    label: "Malayalam (മലയാളം)",
+    shortLabel: "Malayalam",
+    speakers: [
+      { id: "shubh", label: "Shubh (Malayalam)" },
+      { id: "ritu", label: "Ritu (Malayalam)" },
+      { id: "priya", label: "Priya (Malayalam)" },
+    ],
+  },
+  "en-IN": {
+    label: "English (India)",
+    shortLabel: "English",
+    speakers: [
+      { id: "shubh_en_narration", label: "Shubh (English)" },
+      { id: "neha_en_customer", label: "Neha (English)" },
+      { id: "ishita_en_customer", label: "Ishita (English)" },
+    ],
+  },
+};
+
+export function normalizeLanguageCode(
+  raw: string | null | undefined,
+  fallback: SupportedLanguageCode = "hi-IN"
+): SupportedLanguageCode {
+  if (!raw) return fallback;
+  const map: Record<string, SupportedLanguageCode> = {
+    hi: "hi-IN",
+    "hi-in": "hi-IN",
+    ta: "ta-IN",
+    "ta-in": "ta-IN",
+    gu: "gu-IN",
+    "gu-in": "gu-IN",
+    ml: "ml-IN",
+    "ml-in": "ml-IN",
+    en: "en-IN",
+    "en-in": "en-IN",
+  };
+  return map[raw.trim().toLowerCase()] ?? fallback;
+}
+
 export interface SupplierCreatePayload {
   name: string;
   cluster: string;
   supplier_type: "direct_manufacturer" | "trading_company";
-  preferred_language: "hi" | "ta" | "gu" | "en";
+  preferred_language: SupportedLanguageCode;
   stated_moq?: number | null;
   project_id?: string;
   specialties?: string[];
@@ -346,6 +428,8 @@ export interface ClarificationApproveResponse {
   status: string;
   approved: boolean;
   final_english: string;
+  target_language_code?: string;
+  translated_text?: string | null;
   hindi_text: string | null;
   audio_base64: string | null;
   audio_mime_type: string | null;
@@ -457,11 +541,15 @@ export function submitMultimodalIntake(
   params: {
     rawText?: string;
     modality: "text" | "voice" | "pdf" | "image" | "multimodal";
+    sourceLanguage?: string;
     file?: File | null;
   }
 ): Promise<ProductSpec> {
   const form = new FormData();
   form.append("modality", params.modality);
+  if (params.sourceLanguage) {
+    form.append("source_language", params.sourceLanguage);
+  }
   if (params.rawText && params.rawText.trim()) {
     form.append("raw_text", params.rawText.trim());
   }
@@ -501,6 +589,17 @@ export function createSupplier(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+}
+
+export function updateSupplierLanguage(
+  supplierId: string,
+  preferredLanguage: SupportedLanguageCode
+): Promise<Supplier> {
+  return requestJson<Supplier>(`/api/suppliers/${supplierId}/language`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ preferred_language: preferredLanguage }),
   });
 }
 
@@ -622,6 +721,7 @@ export function approveClarification(
     approved: boolean;
     edited_english?: string;
     speaker?: string;
+    target_language_code?: SupportedLanguageCode;
   }
 ): Promise<ClarificationApproveResponse> {
   return requestJson<ClarificationApproveResponse>(

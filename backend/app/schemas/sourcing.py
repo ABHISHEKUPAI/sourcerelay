@@ -229,17 +229,51 @@ class SupplierDiscoverRequest(BaseModel):
     force_refresh: bool = False
 
 
+SupportedLanguageCode = Literal["hi-IN", "ta-IN", "gu-IN", "ml-IN", "en-IN"]
+
+_LANG_SHORT_TO_BCP47: dict[str, SupportedLanguageCode] = {
+    "hi": "hi-IN",
+    "hi-in": "hi-IN",
+    "ta": "ta-IN",
+    "ta-in": "ta-IN",
+    "gu": "gu-IN",
+    "gu-in": "gu-IN",
+    "ml": "ml-IN",
+    "ml-in": "ml-IN",
+    "en": "en-IN",
+    "en-in": "en-IN",
+}
+
+
+def normalize_language_code(raw: str | None, default: str = "hi-IN") -> str:
+    if not raw:
+        return default
+    cleaned = raw.strip()
+    lowered = cleaned.lower()
+    if lowered in _LANG_SHORT_TO_BCP47:
+        return _LANG_SHORT_TO_BCP47[lowered]
+    if len(cleaned) == 5 and cleaned[2] == "-" and cleaned[:2].isalpha() and cleaned[3:].isalpha():
+        return f"{cleaned[:2].lower()}-{cleaned[3:].upper()}"
+    return default
+
+
 class SupplierCreate(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     cluster: str = Field(min_length=2, max_length=120)
     supplier_type: Literal["direct_manufacturer", "trading_company"] = (
         "direct_manufacturer"
     )
-    preferred_language: Literal["hi", "ta", "gu", "en"] = "hi"
+    preferred_language: Literal[
+        "hi-IN", "ta-IN", "gu-IN", "ml-IN", "en-IN", "hi", "ta", "gu", "ml", "en"
+    ] = "hi-IN"
     stated_moq: int | None = Field(default=500, ge=1)
     project_id: UUID | None = None
     specialties: list[str] = Field(default_factory=list)
     gstin: str | None = Field(default=None, max_length=20)
+
+
+class SupplierLanguageUpdate(BaseModel):
+    preferred_language: SupportedLanguageCode
 
 
 class SupplierRead(BaseModel):
@@ -278,11 +312,16 @@ class SupplierRead(BaseModel):
         if self.source_domain is None:
             self.source_domain = meta.get("source_domain")
         if self.preferred_language is None:
-            self.preferred_language = (
+            raw_lang = (
                 meta.get("preferred_language")
                 or meta.get("primary_contact_language")
                 or (self.languages[0] if self.languages else None)
             )
+            self.preferred_language = normalize_language_code(
+                str(raw_lang) if raw_lang else None
+            )
+        else:
+            self.preferred_language = normalize_language_code(self.preferred_language)
         if self.claimed_capabilities is None:
             self.claimed_capabilities = meta.get("claimed_capabilities")
 

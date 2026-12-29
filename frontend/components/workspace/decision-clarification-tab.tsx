@@ -25,12 +25,15 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ClarificationApproveResponse,
   ClarificationDraftResponse,
+  LANGUAGE_ROUTING,
   MISSING_VALUE,
   Supplier,
   SupplierComparisonReport,
+  SupportedLanguageCode,
   approveClarification,
   draftClarification,
   getPendingClarifications,
+  normalizeLanguageCode,
 } from "@/lib/api";
 import { getCredibilitySummary } from "@/lib/credibility";
 
@@ -57,6 +60,8 @@ export function DecisionClarificationTab({
   const [draftState, setDraftState] =
     useState<ClarificationDraftResponse | null>(null);
   const [editedEnglish, setEditedEnglish] = useState<string>("");
+  const [targetLanguage, setTargetLanguage] =
+    useState<SupportedLanguageCode>("hi-IN");
   const [speaker, setSpeaker] = useState<string>("shubh_hi_customer");
   const [approvalResult, setApprovalResult] =
     useState<ClarificationApproveResponse | null>(null);
@@ -91,6 +96,20 @@ export function DecisionClarificationTab({
 
   const activeSupplierId =
     selectedSupplierId || reports[0]?.supplier_id || suppliers[0]?.id || "";
+
+  // Auto-route to the selected supplier's preferred native language
+  useEffect(() => {
+    const sup = suppliers.find((s) => s.id === activeSupplierId);
+    if (!sup) return;
+    const pref = normalizeLanguageCode(sup.preferred_language, "hi-IN");
+    setTargetLanguage(pref);
+    setSpeaker(LANGUAGE_ROUTING[pref].speakers[0].id);
+  }, [activeSupplierId, suppliers]);
+
+  const handleLanguageChange = (nextLang: SupportedLanguageCode) => {
+    setTargetLanguage(nextLang);
+    setSpeaker(LANGUAGE_ROUTING[nextLang].speakers[0].id);
+  };
 
   const rankedReports = [...reports].sort((a, b) => {
     const critA =
@@ -140,6 +159,7 @@ export function DecisionClarificationTab({
         approved,
         edited_english: editedEnglish,
         speaker,
+        target_language_code: targetLanguage,
       });
       setApprovalResult(res);
       setDraftState(null);
@@ -335,13 +355,13 @@ export function DecisionClarificationTab({
             Multilingual Clarification
           </CardTitle>
           <CardDescription className="text-xs text-muted-foreground">
-            Draft a clarification from open quote mismatches, review the English
-            message, and generate spoken Hindi audio for your supplier.
+            Auto-routes to the supplier&apos;s preferred language via Mayura + Bulbul
+            (with manual override).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5 sm:col-span-2">
+            <div className="space-y-1.5">
               <Label htmlFor="clarify-supplier" className="text-xs text-foreground/85">
                 Supplier
               </Label>
@@ -359,8 +379,29 @@ export function DecisionClarificationTab({
               </select>
             </div>
             <div className="space-y-1.5">
+              <Label htmlFor="clarify-language" className="text-xs text-foreground/85">
+                Target Language (Auto-routed)
+              </Label>
+              <select
+                id="clarify-language"
+                className="flex h-8 w-full rounded-lg border border-border bg-card px-2.5 text-sm outline-none focus:border-primary"
+                value={targetLanguage}
+                onChange={(e) =>
+                  handleLanguageChange(e.target.value as SupportedLanguageCode)
+                }
+              >
+                {(
+                  Object.keys(LANGUAGE_ROUTING) as SupportedLanguageCode[]
+                ).map((code) => (
+                  <option key={code} value={code}>
+                    {LANGUAGE_ROUTING[code].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="clarify-speaker" className="text-xs text-foreground/85">
-                Hindi Voice
+                Bulbul Voice ({LANGUAGE_ROUTING[targetLanguage].shortLabel})
               </Label>
               <select
                 id="clarify-speaker"
@@ -368,9 +409,11 @@ export function DecisionClarificationTab({
                 value={speaker}
                 onChange={(e) => setSpeaker(e.target.value)}
               >
-                <option value="shubh_hi_customer">Shubh (Hindi)</option>
-                <option value="ritu_hi_conversation">Ritu (Hindi)</option>
-                <option value="aditya_hi_conversational">Aditya (Hindi)</option>
+                {LANGUAGE_ROUTING[targetLanguage].speakers.map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {sp.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -427,8 +470,8 @@ export function DecisionClarificationTab({
                 >
                   <CheckCircle2 className="size-4" />
                   {approving
-                    ? "Generating Hindi Voice..."
-                    : "Approve & Generate Hindi Voice"}
+                    ? `Generating ${LANGUAGE_ROUTING[targetLanguage].shortLabel} Voice...`
+                    : `Approve & Generate ${LANGUAGE_ROUTING[targetLanguage].shortLabel} Voice`}
                 </Button>
                 <Button
                   variant="outline"
@@ -463,12 +506,23 @@ export function DecisionClarificationTab({
                       {approvalResult.final_english}
                     </p>
                   </div>
-                  {approvalResult.hindi_text && (
+                  {(approvalResult.translated_text ?? approvalResult.hindi_text) && (
                     <div className="space-y-1 rounded-lg border border-border bg-card p-3.5 text-sm">
                       <p className="text-xs font-medium text-muted-foreground">
-                        Hindi Translation
+                        {
+                          LANGUAGE_ROUTING[
+                            normalizeLanguageCode(
+                              approvalResult.target_language_code,
+                              targetLanguage
+                            )
+                          ].shortLabel
+                        }{" "}
+                        Translation (mayura:v1)
                       </p>
-                      <p className="text-foreground">{approvalResult.hindi_text}</p>
+                      <p className="text-foreground">
+                        {approvalResult.translated_text ??
+                          approvalResult.hindi_text}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -478,7 +532,16 @@ export function DecisionClarificationTab({
                 <div className="space-y-2 rounded-lg border border-border bg-card p-3.5">
                   <p className="flex items-center gap-1.5 text-xs font-medium text-foreground/85">
                     <Volume2 className="size-3.5 text-foreground/85" />
-                    Spoken Hindi Clarification
+                    Spoken{" "}
+                    {
+                      LANGUAGE_ROUTING[
+                        normalizeLanguageCode(
+                          approvalResult.target_language_code,
+                          targetLanguage
+                        )
+                      ].shortLabel
+                    }{" "}
+                    Clarification (bulbul:v4-flash)
                   </p>
                   <audio
                     controls

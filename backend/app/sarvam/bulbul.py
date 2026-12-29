@@ -22,6 +22,31 @@ CODEC_MIME_MAP: dict[str, str] = {
 }
 
 
+LANGUAGE_DEFAULT_SPEAKERS: dict[str, str] = {
+    "hi-IN": "shubh_hi_customer",
+    "ta-IN": "gokul_ta_narration",
+    "gu-IN": "pooja_gu_customer",
+    "ml-IN": "shubh",
+    "en-IN": "shubh_en_narration",
+}
+
+LANGUAGE_ALLOWED_SPEAKERS: dict[str, set[str]] = {
+    "hi-IN": {"shubh_hi_customer", "ritu_hi_conversation", "aditya_hi_conversational", "shubh", "ritu"},
+    "ta-IN": {"gokul_ta_narration", "vijay_ta_narration", "aravind_ta_ads", "mani", "gokul", "vijay"},
+    "gu-IN": {"pooja_gu_customer", "bhavik_gu_conversation", "pooja_gu_conversational", "pooja"},
+    "ml-IN": {"shubh", "ritu", "priya", "aditya", "mani"},
+    "en-IN": {"shubh_en_narration", "neha_en_customer", "ishita_en_customer", "dev_en_conversational", "shubh"},
+}
+
+
+def resolve_tts_speaker(language_code: str, requested_speaker: str | None) -> str:
+    """Return a speaker compatible with `language_code` in bulbul:v4-flash."""
+    allowed = LANGUAGE_ALLOWED_SPEAKERS.get(language_code)
+    if requested_speaker and allowed and requested_speaker in allowed:
+        return requested_speaker
+    return LANGUAGE_DEFAULT_SPEAKERS.get(language_code, "shubh_hi_customer")
+
+
 class SpeechSynthesisResult(BaseModel):
     model: str = "bulbul:v4-flash"
     speaker: str

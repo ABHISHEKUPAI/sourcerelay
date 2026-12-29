@@ -126,6 +126,7 @@ async def submit_multimodal_intake(
     project_id: UUID,
     raw_text: str | None = Form(default=None),
     modality: str = Form(default="text"),
+    source_language: str = Form(default="unknown"),
     file: UploadFile | None = File(default=None),
     db: Session = Depends(get_db),
 ) -> object:
@@ -147,6 +148,7 @@ async def submit_multimodal_intake(
             file_bytes=file_bytes,
             filename=filename,
             modality=modality,
+            source_language=source_language,
         )
         recompute_project_compliance(db, project)
         db.commit()

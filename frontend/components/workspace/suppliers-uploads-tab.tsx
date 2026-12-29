@@ -37,12 +37,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { VoiceRecorderButton } from "@/components/workspace/voice-recorder-button";
 import {
   Artifact,
+  LANGUAGE_ROUTING,
   MISSING_VALUE,
   Supplier,
+  SupportedLanguageCode,
   createSupplier,
   discoverProjectSuppliers,
+  normalizeLanguageCode,
   removeProjectSupplier,
   uploadSupplierArtifact,
 } from "@/lib/api";
@@ -101,7 +105,7 @@ export function SuppliersUploadsTab({
   const [supType, setSupType] = useState<
     "direct_manufacturer" | "trading_company"
   >("direct_manufacturer");
-  const [supLang, setSupLang] = useState<"hi" | "ta" | "gu" | "en">("hi");
+  const [supLang, setSupLang] = useState<SupportedLanguageCode>("hi-IN");
   const [supMoq, setSupMoq] = useState("500");
   const [supGstin, setSupGstin] = useState("");
   const [addingSupplier, setAddingSupplier] = useState(false);
@@ -223,6 +227,46 @@ export function SuppliersUploadsTab({
       setRemovingId(null);
     }
   };
+
+  const handleLiveSupplierVoiceNote = async (
+    audioFile: File,
+    sourceLanguage: string
+  ) => {
+    if (!activeSupplierId) return;
+    setUploading(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const artifact = await uploadSupplierArtifact(projectId, {
+        supplierId: activeSupplierId,
+        artifactType: "voice_note",
+        sourceLanguage:
+          sourceLanguage && sourceLanguage !== "unknown"
+            ? sourceLanguage
+            : activeSupplierPreferredLang,
+        isRevision,
+        file: audioFile,
+      });
+      setIsRevision(false);
+      setSuccessMsg(
+        artifact.guardrail_status === "flagged_injection"
+          ? `Blocked "${artifact.filename}" — hidden prompt instructions detected.`
+          : `Transcribed live voice note "${artifact.filename}" via saaras:v4 and updated quote comparison.`
+      );
+      await onUpdated();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Live voice upload failed"
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const activeSupplierObj = suppliers.find((s) => s.id === activeSupplierId);
+  const activeSupplierPreferredLang = normalizeLanguageCode(
+    activeSupplierObj?.preferred_language
+  );
 
   const handleUpload = async () => {
     if (!activeSupplierId) return;
@@ -461,15 +505,14 @@ export function SuppliersUploadsTab({
                         className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs"
                         value={supLang}
                         onChange={(e) =>
-                          setSupLang(
-                            e.target.value as "hi" | "ta" | "gu" | "en"
-                          )
+                          setSupLang(e.target.value as SupportedLanguageCode)
                         }
                       >
-                        <option value="hi">Hindi</option>
-                        <option value="ta">Tamil</option>
-                        <option value="gu">Gujarati</option>
-                        <option value="en">English</option>
+                        <option value="hi-IN">Hindi (hi-IN)</option>
+                        <option value="ta-IN">Tamil (ta-IN)</option>
+                        <option value="gu-IN">Gujarati (gu-IN)</option>
+                        <option value="ml-IN">Malayalam (ml-IN)</option>
+                        <option value="en-IN">English (en-IN)</option>
                       </select>
                     </div>
                     <div className="space-y-1.5">
@@ -677,6 +720,16 @@ export function SuppliersUploadsTab({
                       >
                         {credSummary.pillLabel}
                       </Badge>
+                      <Badge
+                        variant="outline"
+                        className="border-border bg-secondary/40 font-mono text-[10px] font-medium text-foreground/80"
+                      >
+                        {
+                          LANGUAGE_ROUTING[
+                            normalizeLanguageCode(sup.preferred_language)
+                          ].shortLabel
+                        }
+                      </Badge>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -838,6 +891,18 @@ export function SuppliersUploadsTab({
                 />
                 <span>Revised quote (supersedes earlier)</span>
               </label>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
+              <p className="text-[11px] font-medium text-foreground/85">
+                Record Live Supplier Voice Note (Saaras v4)
+              </p>
+              <VoiceRecorderButton
+                disabled={!activeSupplierId || uploading || loadingSample !== null}
+                defaultLanguage={activeSupplierPreferredLang}
+                idleLabel="Record Voice"
+                onRecordingComplete={handleLiveSupplierVoiceNote}
+              />
             </div>
 
             {successMsg && (

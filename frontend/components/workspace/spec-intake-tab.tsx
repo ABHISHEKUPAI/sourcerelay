@@ -32,6 +32,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { VoiceRecorderButton } from "@/components/workspace/voice-recorder-button";
 import {
   EvidenceReference,
   MISSING_VALUE,
@@ -176,6 +177,30 @@ export function SpecIntakeTab({
       "audio/*": [".wav", ".mp3", ".ogg", ".m4a", ".webm"],
     },
   });
+
+  const handleLiveVoiceIntake = async (audioFile: File, sourceLanguage: string) => {
+    setSubmittingIntake(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const created = await submitMultimodalIntake(projectId, {
+        rawText: intakeText.trim() || undefined,
+        modality: intakeText.trim() ? "multimodal" : "voice",
+        sourceLanguage,
+        file: audioFile,
+      });
+      setStatusMsg(
+        `Transcribed live voice via saaras:v4 & created Spec v${created.version} (${created.missing_fields.length} missing fields flagged).`
+      );
+      await onUpdated();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not process voice intake"
+      );
+    } finally {
+      setSubmittingIntake(false);
+    }
+  };
 
   const handleRunIntake = async () => {
     setSubmittingIntake(true);
@@ -351,6 +376,18 @@ export function SpecIntakeTab({
                 </>
               )}
             </div>
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
+            <p className="text-[11px] font-medium text-foreground/85">
+              Live Voice Intake (Saaras v4 · EN / HI / TA / GU / Hinglish)
+            </p>
+            <VoiceRecorderButton
+              disabled={submittingIntake}
+              defaultLanguage="unknown"
+              idleLabel="Record Voice"
+              onRecordingComplete={handleLiveVoiceIntake}
+            />
           </div>
 
           <Button

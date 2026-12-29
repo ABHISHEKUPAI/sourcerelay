@@ -23,7 +23,9 @@ from app.schemas.sourcing import (
     SupplierCredibilityCheckResponse,
     SupplierDiscoverRequest,
     SupplierDiscoverResponse,
+    SupplierLanguageUpdate,
     SupplierRead,
+    normalize_language_code,
 )
 from app.services.project_service import (
     ingest_supplier_artifact,
@@ -132,6 +134,7 @@ def create_supplier(
             }
         )
 
+    pref_lang = normalize_language_code(payload.preferred_language)
     slug_base = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "supplier"
     slug = f"{slug_base[:60]}-{uuid4().hex[:6]}"
     supplier = Supplier(
@@ -140,7 +143,7 @@ def create_supplier(
         name=payload.name.strip(),
         cluster=payload.cluster.strip(),
         supplier_type=payload.supplier_type,
-        languages=[payload.preferred_language, "en"],
+        languages=[pref_lang, "en-IN"],
         specialties=payload.specialties or ["Custom Manufacturing"],
         stated_moq=payload.stated_moq,
         demo_disclaimer=(
@@ -157,12 +160,35 @@ def create_supplier(
         profile_metadata={
             "is_demo_data": False,
             "source_type": "buyer_added",
-            "preferred_language": payload.preferred_language,
-            "primary_contact_language": payload.preferred_language,
+            "preferred_language": pref_lang,
+            "primary_contact_language": pref_lang,
             **gstin_meta,
         },
     )
     db.add(supplier)
+    db.commit()
+    db.refresh(supplier)
+    return supplier
+
+
+@router.patch("/suppliers/{supplier_id}/language", response_model=SupplierRead)
+def update_supplier_language(
+    supplier_id: UUID,
+    payload: SupplierLanguageUpdate,
+    db: Session = Depends(get_db),
+) -> Supplier:
+    """Update a supplier's preferred native language for Tab 4 routing."""
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail=f"Supplier {supplier_id} not found")
+    lang = normalize_language_code(payload.preferred_language)
+    meta = dict(supplier.profile_metadata or {})
+    meta["preferred_language"] = lang
+    meta["primary_contact_language"] = lang
+    supplier.profile_metadata = meta
+    langs = list(supplier.languages or [])
+    if lang not in langs:
+        supplier.languages = [lang, *langs]
     db.commit()
     db.refresh(supplier)
     return supplier

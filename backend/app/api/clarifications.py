@@ -29,7 +29,8 @@ class ClarificationApproveRequest(BaseModel):
     thread_id: str
     approved: bool
     edited_english: str | None = None
-    speaker: str = "shubh_hi_customer"
+    speaker: str | None = None
+    target_language_code: str | None = None
 
 
 def _map_error(exc: Exception) -> HTTPException:
@@ -123,6 +124,7 @@ def approve_supplier_clarification(
             approved=payload.approved,
             edited_english=payload.edited_english,
             speaker=payload.speaker,
+            target_language_code=payload.target_language_code,
         )
     except Exception as exc:
         raise _map_error(exc) from exc

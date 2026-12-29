@@ -65,7 +65,8 @@ DEMO_SUPPLIERS: list[dict] = [
             "category": "Apparel",
             "monthly_capacity_units": 45000,
             "export_ports": ["Chennai", "Tuticorin"],
-            "primary_contact_language": "hi",
+            "primary_contact_language": "ta-IN",
+            "preferred_language": "ta-IN",
         },
         "credibility_profile": {
             "legal_identity": {
@@ -158,7 +159,8 @@ DEMO_SUPPLIERS: list[dict] = [
             "category": "Apparel",
             "monthly_capacity_units": 60000,
             "export_ports": ["Chennai", "Cochin"],
-            "primary_contact_language": "hi",
+            "primary_contact_language": "hi-IN",
+            "preferred_language": "hi-IN",
         },
         "credibility_profile": {
             "legal_identity": {
@@ -239,7 +241,8 @@ DEMO_SUPPLIERS: list[dict] = [
             "category": "Apparel",
             "monthly_capacity_units": 25000,
             "export_ports": ["Chennai", "Nhava Sheva"],
-            "primary_contact_language": "en",
+            "primary_contact_language": "en-IN",
+            "preferred_language": "en-IN",
         },
         "credibility_profile": {
             "legal_identity": {

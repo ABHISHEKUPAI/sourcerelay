@@ -24,6 +24,8 @@ from app.sarvam import (
     synthesize_speech,
     translate_text,
 )
+from app.sarvam.bulbul import resolve_tts_speaker
+from app.schemas.sourcing import normalize_language_code
 from app.services.project_service import (
     get_active_spec,
     ingest_supplier_artifact,
@@ -45,7 +47,9 @@ class SourcingGraphState(TypedDict, total=False):
     draft_english: str
     approved: bool
     final_english: str
+    target_language_code: str
     hindi_text: str | None
+    translated_text: str | None
     audio_base64: str | None
     audio_mime_type: str | None
     audio_storage_path: str | None
@@ -58,7 +62,8 @@ def _execute_clarification_decision(
     supplier_id: str,
     approved: bool,
     final_english: str,
-    speaker: str,
+    speaker: str | None = None,
+    target_language_code: str | None = None,
 ) -> dict[str, Any]:
     """
     Shared deterministic execution for buyer approval/rejection (used by both
@@ -83,6 +88,8 @@ def _execute_clarification_decision(
         return {
             "approved": False,
             "final_english": final_english,
+            "target_language_code": target_language_code or "hi-IN",
+            "translated_text": None,
             "hindi_text": None,
             "audio_base64": None,
             "audio_mime_type": None,
@@ -90,23 +97,46 @@ def _execute_clarification_decision(
             "status": "rejected",
         }
 
-    translation = translate_text(
-        final_english,
-        source_language_code="en-IN",
-        target_language_code="hi-IN",
-        mode="modern-colloquial",
-    )
+    # Resolve target language from request override or supplier preferred_language
+    resolved_lang = target_language_code
+    if not resolved_lang:
+        with SessionLocal() as db:
+            sup = db.get(Supplier, supplier_uuid)
+            if sup is not None:
+                meta = sup.profile_metadata or {}
+                raw_lang = (
+                    meta.get("preferred_language")
+                    or meta.get("primary_contact_language")
+                    or (sup.languages[0] if sup.languages else None)
+                )
+                resolved_lang = normalize_language_code(
+                    str(raw_lang) if raw_lang else None
+                )
+    resolved_lang = normalize_language_code(resolved_lang)
+    resolved_speaker = resolve_tts_speaker(resolved_lang, speaker)
+
+    if resolved_lang == "en-IN":
+        localized_text = final_english
+    else:
+        translation = translate_text(
+            final_english,
+            source_language_code="en-IN",
+            target_language_code=resolved_lang,
+            mode="modern-colloquial",
+        )
+        localized_text = translation.translated_text
+
     tts = synthesize_speech(
-        translation.translated_text,
-        language_code="hi-IN",
-        speaker=speaker,
+        localized_text,
+        language_code=resolved_lang,
+        speaker=resolved_speaker,
         output_audio_codec="wav",
     )
 
     audio_bytes = base64.b64decode(tts.audio_base64)
     stored_path = save_project_file(
         project_uuid,
-        f"clarification_{supplier_uuid.hex[:8]}.wav",
+        f"clarification_{supplier_uuid.hex[:8]}_{resolved_lang}.wav",
         audio_bytes,
     )
 
@@ -118,13 +148,15 @@ def _execute_clarification_decision(
                 event_type="clarification_approved_and_synthesized",
                 actor="buyer",
                 summary=(
-                    "Buyer approved clarification; translated to Hindi and "
+                    f"Buyer approved clarification; routed to {resolved_lang} and "
                     "synthesized spoken voice reply."
                 ),
                 payload={
                     "english_text": final_english,
-                    "hindi_text": translation.translated_text,
-                    "speaker": speaker,
+                    "translated_text": localized_text,
+                    "target_language_code": resolved_lang,
+                    "hindi_text": localized_text if resolved_lang == "hi-IN" else None,
+                    "speaker": resolved_speaker,
                     "audio_storage_path": stored_path,
                     "audio_size_bytes": tts.size_bytes,
                 },
@@ -135,7 +167,9 @@ def _execute_clarification_decision(
     return {
         "approved": True,
         "final_english": final_english,
-        "hindi_text": translation.translated_text,
+        "target_language_code": resolved_lang,
+        "translated_text": localized_text,
+        "hindi_text": localized_text,
         "audio_base64": tts.audio_base64,
         "audio_mime_type": tts.mime_type,
         "audio_storage_path": stored_path,
@@ -274,7 +308,8 @@ def clarify_node(state: SourcingGraphState) -> SourcingGraphState:
     final_english = str(
         human_decision.get("edited_english") or state.get("draft_english") or ""
     ).strip()
-    speaker = str(human_decision.get("speaker") or "shubh_hi_customer")
+    speaker = human_decision.get("speaker")
+    target_language_code = human_decision.get("target_language_code")
 
     return _execute_clarification_decision(
         project_id=state["project_id"],
@@ -282,6 +317,7 @@ def clarify_node(state: SourcingGraphState) -> SourcingGraphState:
         approved=approved,
         final_english=final_english,
         speaker=speaker,
+        target_language_code=target_language_code,
     )
 
 
@@ -360,7 +396,8 @@ def resume_clarification_hitl(
     project_id: str | None = None,
     approved: bool,
     edited_english: str | None = None,
-    speaker: str = "shubh_hi_customer",
+    speaker: str | None = None,
+    target_language_code: str | None = None,
 ) -> dict[str, Any]:
     """
     Resume a paused HITL clarification via LangGraph MemorySaver OR recover
@@ -377,6 +414,7 @@ def resume_clarification_hitl(
                     "approved": approved,
                     "edited_english": edited_english,
                     "speaker": speaker,
+                    "target_language_code": target_language_code,
                 }
             ),
             config=config,
@@ -407,6 +445,7 @@ def resume_clarification_hitl(
                 approved=approved,
                 final_english=final_text,
                 speaker=speaker,
+                target_language_code=target_language_code,
             )
 
     # Sync final outcome to durable PostgreSQL ClarificationDraft row
@@ -417,8 +456,8 @@ def resume_clarification_hitl(
         if draft is not None:
             draft.status = result.get("status", "completed")
             draft.final_english = result.get("final_english")
-            draft.hindi_text = result.get("hindi_text")
-            draft.speaker = speaker
+            draft.hindi_text = result.get("translated_text") or result.get("hindi_text")
+            draft.speaker = speaker or result.get("speaker")
             draft.audio_storage_path = result.get("audio_storage_path")
             db.commit()
 
@@ -427,6 +466,8 @@ def resume_clarification_hitl(
         "status": result.get("status", "completed"),
         "approved": bool(result.get("approved", False)),
         "final_english": result.get("final_english", ""),
+        "target_language_code": result.get("target_language_code", "hi-IN"),
+        "translated_text": result.get("translated_text") or result.get("hindi_text"),
         "hindi_text": result.get("hindi_text"),
         "audio_base64": result.get("audio_base64"),
         "audio_mime_type": result.get("audio_mime_type"),

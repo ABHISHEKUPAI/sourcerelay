@@ -183,6 +183,7 @@ def process_buyer_intake(
     file_bytes: bytes | None = None,
     filename: str | None = None,
     modality: str = "text",
+    source_language: str = "unknown",
 ) -> ProductSpec:
     """
     Convert multimodal buyer intake (text, voice, image, or PDF) into a
@@ -199,7 +200,12 @@ def process_buyer_intake(
         stored_path = save_project_file(project.id, filename, file_bytes)
         lower_name = filename.lower()
         if modality == "voice" or lower_name.endswith((".wav", ".mp3", ".ogg", ".m4a", ".webm")):
-            stt = transcribe_audio(file_bytes, filename, mode="codemix")
+            stt = transcribe_audio(
+                file_bytes,
+                filename,
+                mode="codemix",
+                language_code=source_language or "unknown",
+            )
             translated = (
                 translate_text(stt.transcript, source_language_code="auto", target_language_code="en-IN")
                 if stt.transcript
