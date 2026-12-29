@@ -146,8 +146,9 @@ export function HowToUseDrawer({
               How to Use SourceRelay
             </h2>
             <p className="text-xs text-muted-foreground">
-              Your one-stop sourcing bridge from initial brief to factory-floor
-              clarity.
+              Bring suppliers from IndiaMART, Alibaba, Global Sources, expo
+              business cards, or WhatsApp chats—verify quotes and align
+              factories in any language.
             </p>
           </div>
           <Button

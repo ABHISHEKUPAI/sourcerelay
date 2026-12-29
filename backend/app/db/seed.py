@@ -32,6 +32,7 @@ DEMO_SUPPLIERS: list[dict] = [
         "name": "Kaveri Knitwear Mills Pvt. Ltd.",
         "cluster": "Tiruppur, Tamil Nadu (Avinashi Road Apparel Park)",
         "supplier_type": "direct_manufacturer",
+        "discovery_channel": "Demo Preset",
         "languages": ["ta", "hi", "en"],
         "specialties": [
             "100% Combed Cotton Single Jersey",
@@ -126,6 +127,7 @@ DEMO_SUPPLIERS: list[dict] = [
         "name": "Noyyal Cotton Exports",
         "cluster": "Tiruppur, Tamil Nadu (Mangalam Road Industrial Estate)",
         "supplier_type": "direct_manufacturer",
+        "discovery_channel": "Demo Preset",
         "languages": ["ta", "hi", "en"],
         "specialties": [
             "Heavyweight Bio-Wash Jersey (220–260 GSM)",
@@ -208,6 +210,7 @@ DEMO_SUPPLIERS: list[dict] = [
         "name": "Deccan Apparel Sourcing Co.",
         "cluster": "Tiruppur, Tamil Nadu (Kumaran Road)",
         "supplier_type": "trading_company",
+        "discovery_channel": "Demo Preset",
         "languages": ["hi", "en", "ta"],
         "specialties": [
             "Multi-Mill Garment Aggregation",

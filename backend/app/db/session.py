@@ -81,6 +81,8 @@ def init_db() -> None:
         "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS spec_version INTEGER NOT NULL DEFAULT 1",
         "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS is_revision BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS superseded_by_id UUID",
+        "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS discovery_channel VARCHAR(64)",
+        "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS source_url VARCHAR(500)",
     ]
     for ddl in migrations:
         try:

@@ -257,6 +257,17 @@ def normalize_language_code(raw: str | None, default: str = "hi-IN") -> str:
     return default
 
 
+DiscoveryChannel = Literal[
+    "IndiaMART",
+    "Alibaba",
+    "Global Sources",
+    "Trade Expo",
+    "WhatsApp / Direct",
+    "Live Discovery",
+    "Demo Preset",
+]
+
+
 class SupplierCreate(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     cluster: str = Field(min_length=2, max_length=120)
@@ -270,6 +281,19 @@ class SupplierCreate(BaseModel):
     project_id: UUID | None = None
     specialties: list[str] = Field(default_factory=list)
     gstin: str | None = Field(default=None, max_length=20)
+    discovery_channel: DiscoveryChannel = "WhatsApp / Direct"
+    source_url: str | None = Field(default=None, max_length=500)
+
+
+class BusinessCardParseResponse(BaseModel):
+    name: str | None = None
+    city: str | None = None
+    state: str | None = None
+    website_or_email: str | None = None
+    claimed_capabilities: str | None = None
+    preferred_language: str = "hi-IN"
+    gstin: str | None = None
+    raw_text: str | None = None
 
 
 class SupplierLanguageUpdate(BaseModel):
@@ -293,6 +317,7 @@ class SupplierRead(BaseModel):
     profile_metadata: dict[str, Any]
     credibility_profile: dict[str, Any] = Field(default_factory=dict)
     source_type: str | None = None
+    discovery_channel: str | None = None
     discovered_at: str | None = None
     source_url: str | None = None
     source_domain: str | None = None
@@ -305,6 +330,15 @@ class SupplierRead(BaseModel):
         meta = self.profile_metadata or {}
         if self.source_type is None:
             self.source_type = meta.get("source_type")
+        if self.discovery_channel is None:
+            self.discovery_channel = meta.get("discovery_channel")
+        if self.discovery_channel is None:
+            if self.project_id is None or meta.get("is_demo_data") is True:
+                self.discovery_channel = "Demo Preset"
+            elif self.source_type == "live_web_discovery":
+                self.discovery_channel = "Live Discovery"
+            else:
+                self.discovery_channel = "WhatsApp / Direct"
         if self.discovered_at is None:
             self.discovered_at = meta.get("discovered_at")
         if self.source_url is None:

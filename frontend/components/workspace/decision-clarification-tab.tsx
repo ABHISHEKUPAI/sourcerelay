@@ -4,11 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
   FileDown,
   Languages,
   Paperclip,
   Send,
   ShieldAlert,
+  Ship,
   TriangleAlert,
   Volume2,
   XCircle,
@@ -34,6 +36,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  AuditEvent,
   ClarificationApproveResponse,
   ClarificationDraftResponse,
   LANGUAGE_ROUTING,
@@ -55,8 +58,11 @@ import { humanizeField, humanizeRule } from "@/lib/labels";
 
 interface DecisionClarificationTabProps {
   projectId: string;
+  activeSpecVersion: number;
+  destination: string;
   suppliers: Supplier[];
   reports: SupplierComparisonReport[];
+  auditEvents: AuditEvent[];
   onUpdated: () => Promise<void>;
   onNavigateTab: (tab: "spec" | "suppliers" | "matrix" | "decision") => void;
   onOpenCredibility?: (supplier: Supplier) => void;
@@ -180,8 +186,11 @@ function formatCitationInline(pill: SelectedIssueCitation): string {
 
 export function DecisionClarificationTab({
   projectId,
+  activeSpecVersion,
+  destination,
   suppliers,
   reports,
+  auditEvents,
   onUpdated,
   onNavigateTab,
   onOpenCredibility,
@@ -888,6 +897,133 @@ export function DecisionClarificationTab({
           )}
         </CardContent>
       </Card>
+
+      {/* 3. End-to-End Export Handoff Checklist */}
+      {activeSupplier && (
+        <Card className="border-border bg-card shadow-2xs">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+              <Ship className="size-4 text-primary" />
+              Export Handoff Checklist · {activeSupplier.name}
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground">
+              Prepared verification packs for real-world trade partners—SourceRelay
+              verifies terms before handoff without replacing inspection agencies
+              or freight forwarders.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {(() => {
+              const hasVoiceOrTextReply =
+                Boolean(approvalResult?.approved) ||
+                auditEvents.some(
+                  (ev) =>
+                    ev.supplier_id === activeSupplier.id &&
+                    ev.event_type === "clarification_approved_and_synthesized"
+                );
+              const alignmentReady =
+                hasVoiceOrTextReply ||
+                activeReport?.technical_status === "compliant";
+
+              const incotermVal = activeReport?.commercial_summary.incoterm;
+              const hasIncoterm =
+                Boolean(incotermVal) && incotermVal !== MISSING_VALUE;
+              const freightReady =
+                hasIncoterm &&
+                Boolean(activeReport?.landed_cost?.can_calculate_reliably);
+
+              const openDevsCount = activeReport?.deviations.length ?? 0;
+
+              return (
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">
+                        1. Factory Alignment
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={
+                          alignmentReady
+                            ? "border-emerald-200 bg-emerald-50 font-mono text-[10px] text-emerald-700"
+                            : "border-amber-200 bg-amber-50 font-mono text-[10px] text-amber-800"
+                        }
+                      >
+                        {alignmentReady ? "Ready" : "Pending"}
+                      </Badge>
+                    </div>
+                    <p className="leading-relaxed text-muted-foreground">
+                      Approved{" "}
+                      <span className="font-mono font-medium text-foreground">
+                        Spec v{activeSpecVersion}
+                      </span>{" "}
+                      +{" "}
+                      {LANGUAGE_ROUTING[targetLanguage].shortLabel}{" "}
+                      voice/text clarification{" "}
+                      {hasVoiceOrTextReply ? "synthesized & logged." : "ready to send."}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">
+                        2. Quality Inspection Pack
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="border-border bg-secondary font-mono text-[10px] text-foreground/85"
+                      >
+                        <ClipboardCheck className="mr-1 size-2.5" />
+                        SGS · Intertek · QIMA
+                      </Badge>
+                    </div>
+                    <p className="leading-relaxed text-muted-foreground">
+                      Technical Spec v{activeSpecVersion} &amp;{" "}
+                      {openDevsCount === 0
+                        ? "0 open deviations"
+                        : `${openDevsCount} flagged deviation(s)`}{" "}
+                      ready for 3rd-party pre-shipment inspection.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">
+                        3. Freight &amp; Customs Handoff
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={
+                          freightReady
+                            ? "border-emerald-200 bg-emerald-50 font-mono text-[10px] text-emerald-700"
+                            : "border-amber-200 bg-amber-50 font-mono text-[10px] text-amber-800"
+                        }
+                      >
+                        {freightReady
+                          ? "Ready"
+                          : hasIncoterm
+                            ? "Confirm Freight"
+                            : "Missing Incoterm"}
+                      </Badge>
+                    </div>
+                    <p className="leading-relaxed text-muted-foreground">
+                      Incoterm:{" "}
+                      <span className="font-mono font-medium text-foreground">
+                        {hasIncoterm ? incotermVal : "Missing"}
+                      </span>{" "}
+                      · Dest:{" "}
+                      <span className="font-medium text-foreground">
+                        {destination}
+                      </span>{" "}
+                      &amp; Landed-Cost breakdown for your Forwarder / Broker.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Pre-Draft PO Safety Check Warning Modal */}
       <Dialog open={poModalOpen} onOpenChange={setPoModalOpen}>

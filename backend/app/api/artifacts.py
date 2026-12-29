@@ -17,8 +17,11 @@ from app.db.models import Artifact, AuditEvent, Project, Supplier
 from app.db.seed import DEMO_PROJECT_TITLE
 from app.db.session import get_db
 from app.sarvam.client import SarvamServiceError
+from app.sarvam.vision_extract import extract_business_card_from_image
 from app.schemas.sourcing import (
     ArtifactRead,
+    BusinessCardParseResponse,
+    MISSING_VALUE,
     SupplierCreate,
     SupplierCredibilityCheckRequest,
     SupplierCredibilityCheckResponse,
@@ -43,6 +46,7 @@ from app.services.supplier_discovery import (
     check_supplier_public_credibility,
     default_credibility_profile,
     discover_suppliers_for_project,
+    map_region_to_language,
     validate_gstin,
 )
 
@@ -142,6 +146,11 @@ def create_supplier(
         )
 
     pref_lang = normalize_language_code(payload.preferred_language)
+    raw_url = (payload.source_url or "").strip()
+    if raw_url and not re.match(r"^https?://", raw_url, flags=re.IGNORECASE) and "@" not in raw_url:
+        raw_url = f"https://{raw_url}"
+    resolved_url = raw_url[:500] if raw_url else None
+
     slug_base = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "supplier"
     slug = f"{slug_base[:60]}-{uuid4().hex[:6]}"
     supplier = Supplier(
@@ -150,11 +159,13 @@ def create_supplier(
         name=payload.name.strip(),
         cluster=payload.cluster.strip(),
         supplier_type=payload.supplier_type,
+        discovery_channel=payload.discovery_channel,
+        source_url=resolved_url,
         languages=[pref_lang, "en-IN"],
         specialties=payload.specialties or ["Custom Manufacturing"],
         stated_moq=payload.stated_moq,
         demo_disclaimer=(
-            "Buyer-added supplier profile for this sourcing project — verify GST "
+            f"Imported supplier ({payload.discovery_channel}) — verify GST "
             "and factory credentials independently before placing purchase orders."
         ),
         verification_badges=badges,
@@ -167,6 +178,8 @@ def create_supplier(
         profile_metadata={
             "is_demo_data": False,
             "source_type": "buyer_added",
+            "discovery_channel": payload.discovery_channel,
+            **({"source_url": resolved_url} if resolved_url else {}),
             "preferred_language": pref_lang,
             "primary_contact_language": pref_lang,
             **gstin_meta,
@@ -176,6 +189,60 @@ def create_supplier(
     db.commit()
     db.refresh(supplier)
     return supplier
+
+
+@router.post("/suppliers/parse-business-card", response_model=BusinessCardParseResponse)
+async def parse_supplier_business_card(
+    file: UploadFile = File(...),
+) -> BusinessCardParseResponse:
+    """
+    Parse a trade-expo business card image (.png/.jpg/.jpeg/.webp) via `sarvam-vision-v1`
+    and return pre-filled supplier import fields with inferred regional language.
+    """
+    filename = file.filename or "business_card.jpg"
+    ext = Path(filename).suffix.lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Business card upload must be an image (.png, .jpg, .jpeg, or .webp).",
+        )
+    file_bytes = await file.read()
+    try:
+        validate_uploaded_file(filename, file_bytes)
+        extraction = extract_business_card_from_image(
+            file_bytes,
+            filename,
+            language="en-IN",
+        )
+    except Exception as exc:
+        raise _map_error(exc) from exc
+
+    fields = extraction.extracted_fields or {}
+
+    def _clean_field(key: str) -> str | None:
+        val = fields.get(key)
+        if val is None or val == MISSING_VALUE:
+            return None
+        text = str(val).strip()
+        if not text or text.lower() in {"missing", "null", "none", "n/a"}:
+            return None
+        return text
+
+    city = _clean_field("city")
+    state = _clean_field("state")
+    preferred_lang = map_region_to_language(city, state)
+    raw_gstin = _clean_field("gstin")
+    gstin_clean = raw_gstin.upper().replace(" ", "")[:15] if raw_gstin else None
+
+    return BusinessCardParseResponse(
+        name=_clean_field("name"),
+        city=city,
+        state=state,
+        website_or_email=_clean_field("website_or_email"),
+        claimed_capabilities=_clean_field("claimed_capabilities"),
+        preferred_language=preferred_lang,
+        gstin=gstin_clean,
+    )
 
 
 @router.patch("/suppliers/{supplier_id}/language", response_model=SupplierRead)

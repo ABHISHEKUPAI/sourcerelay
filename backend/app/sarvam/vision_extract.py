@@ -138,6 +138,36 @@ CERTIFICATE_EXTRACTION_SCHEMA: dict[str, Any] = {
     },
 }
 
+BUSINESS_CARD_EXTRACTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Company, mill, or factory name printed on the business card, or null if absent.",
+        },
+        "city": {
+            "type": "string",
+            "description": "City or industrial cluster name (e.g., Tiruppur, Surat, Pune, Moradabad), or null if absent.",
+        },
+        "state": {
+            "type": "string",
+            "description": "Indian state name (e.g., Tamil Nadu, Gujarat, Maharashtra), or null if absent.",
+        },
+        "website_or_email": {
+            "type": "string",
+            "description": "Company website URL or business email address printed on the card, or null if absent.",
+        },
+        "claimed_capabilities": {
+            "type": "string",
+            "description": "Short summary of products, fabrics, or manufacturing capabilities listed on the card, or null if absent.",
+        },
+        "gstin": {
+            "type": "string",
+            "description": "15-character Indian GSTIN if printed on the card, or null if absent.",
+        },
+    },
+}
+
 TERMINAL_SUCCESS_STATUSES = {"completed", "partially_completed"}
 TERMINAL_FAILURE_STATUSES = {"failed", "rejected"}
 
@@ -402,6 +432,34 @@ def extract_certificate_from_document(
             "(cert_type, cert_number, issuer, entity_name_on_cert, expiry_date). "
             "Return null for any absent field; never guess. Normalize expiry_date "
             "to YYYY-MM-DD when full day/month/year is printed."
+        ),
+        timeout_s=timeout_s,
+    )
+
+
+def extract_business_card_from_image(
+    file_bytes: bytes,
+    filename: str,
+    *,
+    language: str = "en-IN",
+    mode: Literal["basic", "advanced"] = "basic",
+    timeout_s: float = 120.0,
+) -> DocumentExtractionResult:
+    """
+    Run Sarvam `doc_ai.extract` (`sarvam-vision-v1`) on a trade-expo business card
+    image to pre-fill supplier import fields (`name`, `city`, `state`,
+    `website_or_email`, `claimed_capabilities`, `gstin`).
+    """
+    return extract_quotation_from_document(
+        file_bytes,
+        filename,
+        language=language,
+        mode=mode,
+        schema=BUSINESS_CARD_EXTRACTION_SCHEMA,
+        instructions=(
+            "Extract only explicitly printed contact and factory details from this "
+            "supplier business card (name, city, state, website_or_email, "
+            "claimed_capabilities, gstin). Return null for any absent field; never guess."
         ),
         timeout_s=timeout_s,
     )

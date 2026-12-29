@@ -3,9 +3,10 @@
 import { useCallback, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
+  Camera,
   Compass,
-  ExternalLink,
   FileText,
+  Link2,
   Mic,
   Plus,
   RefreshCw,
@@ -37,9 +38,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SourceChannelPill } from "@/components/workspace/source-channel-pill";
 import { VoiceRecorderButton } from "@/components/workspace/voice-recorder-button";
 import {
   Artifact,
+  DiscoveryChannel,
+  IMPORT_CHANNELS,
   LANGUAGE_ROUTING,
   MISSING_VALUE,
   Supplier,
@@ -47,6 +51,7 @@ import {
   createSupplier,
   discoverProjectSuppliers,
   normalizeLanguageCode,
+  parseSupplierBusinessCard,
   removeProjectSupplier,
   uploadSupplierArtifact,
 } from "@/lib/api";
@@ -100,16 +105,23 @@ export function SuppliersUploadsTab({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Add Supplier modal state
+  // Import Supplier modal state
   const [addOpen, setAddOpen] = useState(false);
+  const [importMode, setImportMode] = useState<"url" | "card">("url");
+  const [supChannel, setSupChannel] =
+    useState<DiscoveryChannel>("IndiaMART");
+  const [supUrl, setSupUrl] = useState("");
   const [supName, setSupName] = useState("");
   const [supCluster, setSupCluster] = useState("");
+  const [supCapabilities, setSupCapabilities] = useState("");
   const [supType, setSupType] = useState<
     "direct_manufacturer" | "trading_company"
   >("direct_manufacturer");
   const [supLang, setSupLang] = useState<SupportedLanguageCode>("hi-IN");
   const [supMoq, setSupMoq] = useState("500");
   const [supGstin, setSupGstin] = useState("");
+  const [parsingCard, setParsingCard] = useState(false);
+  const [cardNotice, setCardNotice] = useState<string | null>(null);
   const [addingSupplier, setAddingSupplier] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -158,21 +170,62 @@ export function SuppliersUploadsTab({
         preferred_language: supLang,
         stated_moq: Number(supMoq) || 500,
         project_id: projectId,
+        specialties: supCapabilities.trim()
+          ? [supCapabilities.trim()]
+          : undefined,
         gstin: supGstin.trim() || undefined,
+        discovery_channel: supChannel,
+        source_url: supUrl.trim() || undefined,
       });
       setSelectedSupplierId(created.id);
       setSupName("");
       setSupCluster("");
+      setSupUrl("");
+      setSupCapabilities("");
       setSupMoq("500");
       setSupGstin("");
+      setCardNotice(null);
       setAddOpen(false);
       await onUpdated();
     } catch (err) {
       setAddError(
-        err instanceof Error ? err.message : "Failed to add supplier"
+        err instanceof Error ? err.message : "Failed to import supplier"
       );
     } finally {
       setAddingSupplier(false);
+    }
+  };
+
+  const handleBusinessCardUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    if (!picked) return;
+    setParsingCard(true);
+    setAddError(null);
+    setCardNotice(null);
+    try {
+      const parsed = await parseSupplierBusinessCard(picked);
+      setSupChannel("Trade Expo");
+      if (parsed.name) setSupName(parsed.name);
+      const loc = [parsed.city, parsed.state].filter(Boolean).join(", ");
+      if (loc) setSupCluster(loc);
+      if (parsed.website_or_email) setSupUrl(parsed.website_or_email);
+      if (parsed.claimed_capabilities) {
+        setSupCapabilities(parsed.claimed_capabilities);
+      }
+      if (parsed.gstin) setSupGstin(parsed.gstin);
+      setSupLang(normalizeLanguageCode(parsed.preferred_language, "hi-IN"));
+      setCardNotice(
+        `Extracted fields from "${picked.name}" via sarvam-vision-v1. Review & click Import Supplier.`
+      );
+    } catch (err) {
+      setAddError(
+        err instanceof Error ? err.message : "Could not read business card"
+      );
+    } finally {
+      setParsingCard(false);
     }
   };
 
@@ -395,37 +448,141 @@ export function SuppliersUploadsTab({
                 }
               >
                 <Plus className="size-3.5" />
-                Add Supplier
+                Import Supplier
               </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
+              <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
                 <DialogHeader>
-                  <DialogTitle>Add Supplier</DialogTitle>
+                  <DialogTitle>Import Supplier</DialogTitle>
                   <DialogDescription>
-                    Add an Indian manufacturer or trading company for this project.
+                    Bring a factory from IndiaMART, Alibaba, Global Sources, a
+                    trade expo card, or WhatsApp—zero supplier signup required.
                   </DialogDescription>
                 </DialogHeader>
+
+                {/* 2-Mode Import Switcher */}
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-secondary/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("url")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      importMode === "url"
+                        ? "bg-card text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Link2 className="size-3.5" />
+                    Paste Marketplace / URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("card")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      importMode === "card"
+                        ? "bg-card text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Camera className="size-3.5" />
+                    Scan Expo Business Card
+                  </button>
+                </div>
+
+                {importMode === "card" && (
+                  <div className="space-y-2 rounded-lg border border-dashed border-border bg-secondary/25 p-3.5 text-center">
+                    <label className="flex cursor-pointer flex-col items-center gap-1.5">
+                      <Camera className="size-4 text-primary" />
+                      <span className="text-xs font-medium text-foreground">
+                        {parsingCard
+                          ? "Scanning card via sarvam-vision-v1..."
+                          : "Upload Trade Expo Business Card Photo"}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        PNG, JPG, or WEBP · Auto-fills factory details &amp; language
+                      </span>
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp"
+                        className="hidden"
+                        disabled={parsingCard}
+                        onChange={(e) => void handleBusinessCardUpload(e)}
+                      />
+                    </label>
+                    {cardNotice && (
+                      <p className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800">
+                        {cardNotice}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <form
                   onSubmit={(e) => void handleAddSupplier(e)}
-                  className="space-y-4"
+                  className="space-y-3.5"
                 >
                   <div className="space-y-1.5">
-                    <Label htmlFor="sup-name">Supplier Name</Label>
+                    <Label className="text-xs">Source Channel</Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {IMPORT_CHANNELS.map((ch) => (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() => setSupChannel(ch)}
+                          className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            supChannel === ch
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-foreground/85 hover:bg-secondary/60"
+                          }`}
+                        >
+                          {ch}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="sup-name">Supplier Name</Label>
+                      <Input
+                        id="sup-name"
+                        required
+                        value={supName}
+                        onChange={(e) => setSupName(e.target.value)}
+                        placeholder="e.g. Deccan Boxworks Pvt. Ltd."
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="sup-cluster">City / Cluster</Label>
+                      <Input
+                        id="sup-cluster"
+                        required
+                        value={supCluster}
+                        onChange={(e) => setSupCluster(e.target.value)}
+                        placeholder="e.g. Tiruppur, Tamil Nadu"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sup-url">
+                      Marketplace Listing URL / Website / Email (Optional)
+                    </Label>
                     <Input
-                      id="sup-name"
-                      required
-                      value={supName}
-                      onChange={(e) => setSupName(e.target.value)}
-                      placeholder="e.g. Deccan Boxworks Pvt. Ltd."
+                      id="sup-url"
+                      value={supUrl}
+                      onChange={(e) => setSupUrl(e.target.value)}
+                      placeholder="https://www.indiamart.com/proddetail/..."
                     />
                   </div>
+
                   <div className="space-y-1.5">
-                    <Label htmlFor="sup-cluster">City / Cluster</Label>
+                    <Label htmlFor="sup-caps">
+                      Claimed Capabilities (Optional)
+                    </Label>
                     <Input
-                      id="sup-cluster"
-                      required
-                      value={supCluster}
-                      onChange={(e) => setSupCluster(e.target.value)}
-                      placeholder="e.g. Pune, Maharashtra"
+                      id="sup-caps"
+                      value={supCapabilities}
+                      onChange={(e) => setSupCapabilities(e.target.value)}
+                      placeholder="e.g. 220 GSM Combed Cotton Tees, GOTS certified"
                     />
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -496,8 +653,8 @@ export function SuppliersUploadsTab({
                     >
                       Cancel
                     </Button>
-                    <Button type="submit" disabled={addingSupplier}>
-                      {addingSupplier ? "Adding..." : "Add Supplier"}
+                    <Button type="submit" disabled={addingSupplier || parsingCard}>
+                      {addingSupplier ? "Importing..." : "Import Supplier"}
                     </Button>
                   </DialogFooter>
                 </form>
@@ -554,7 +711,7 @@ export function SuppliersUploadsTab({
                   onClick={() => setAddOpen(true)}
                 >
                   <Plus className="size-3.5" />
-                  Add Supplier
+                  Import Supplier
                 </Button>
               </div>
             </CardContent>
@@ -569,11 +726,6 @@ export function SuppliersUploadsTab({
               const isDemoPreset =
                 sup.project_id == null ||
                 sup.profile_metadata?.is_demo_data === true;
-              const sourceUrl =
-                sup.source_url ??
-                (typeof sup.profile_metadata?.source_url === "string"
-                  ? sup.profile_metadata.source_url
-                  : null);
               const capabilities =
                 sup.claimed_capabilities ??
                 (typeof sup.profile_metadata?.claimed_capabilities === "string"
@@ -682,26 +834,11 @@ export function SuppliersUploadsTab({
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        {sourceUrl ? (
-                          <a
-                            href={sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 font-medium text-foreground/85 underline-offset-4 hover:text-foreground hover:underline"
-                          >
-                            View Source
-                            <ExternalLink className="size-3" />
-                          </a>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">
-                            {isDemoPreset ? "Tiruppur preset" : "Manual entry"}
-                          </span>
-                        )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <SourceChannelPill supplier={sup} />
                         {sup.stated_moq != null && (
                           <span className="text-[11px] font-medium text-muted-foreground">
-                            · MOQ {sup.stated_moq}
+                            MOQ {sup.stated_moq}
                           </span>
                         )}
                       </div>

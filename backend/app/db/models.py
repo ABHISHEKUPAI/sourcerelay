@@ -145,6 +145,8 @@ class Supplier(Base):
     )
     # Explicit distinction: "direct_manufacturer" vs "trading_company"
     supplier_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    discovery_channel: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     languages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     specialties: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     stated_moq: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)

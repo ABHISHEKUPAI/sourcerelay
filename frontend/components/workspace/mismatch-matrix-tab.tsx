@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { LandedCostPanel } from "@/components/workspace/landed-cost-panel";
+import { SourceChannelPill } from "@/components/workspace/source-channel-pill";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -558,7 +559,9 @@ export function MismatchMatrixTab({
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                     <th className="w-44 py-3 pr-4">Specification</th>
-                    {reports.map((rep) => (
+                    {reports.map((rep) => {
+                      const sup = supplierById.get(rep.supplier_id);
+                      return (
                       <th key={rep.supplier_id} className="min-w-44 px-3 py-3">
                         <div className="flex flex-col gap-1">
                           <span className="font-semibold text-foreground">
@@ -571,6 +574,7 @@ export function MismatchMatrixTab({
                                 ? ` · ${rep.guardrail_flags_count} blocked`
                                 : ""}
                             </span>
+                            {sup && <SourceChannelPill supplier={sup} />}
                             {rep.is_stale_spec &&
                               rep.quoted_spec_versions &&
                               rep.quoted_spec_versions.length > 0 && (
@@ -596,7 +600,8 @@ export function MismatchMatrixTab({
                           </div>
                         </div>
                       </th>
-                    ))}
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">

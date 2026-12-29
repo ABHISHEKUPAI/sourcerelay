@@ -166,6 +166,23 @@ export interface CredibilityProfile {
   public_check_notes?: string | null;
 }
 
+export type DiscoveryChannel =
+  | "IndiaMART"
+  | "Alibaba"
+  | "Global Sources"
+  | "Trade Expo"
+  | "WhatsApp / Direct"
+  | "Live Discovery"
+  | "Demo Preset";
+
+export const IMPORT_CHANNELS: DiscoveryChannel[] = [
+  "IndiaMART",
+  "Alibaba",
+  "Global Sources",
+  "Trade Expo",
+  "WhatsApp / Direct",
+];
+
 export interface Supplier {
   id: string;
   project_id?: string | null;
@@ -173,6 +190,7 @@ export interface Supplier {
   name: string;
   cluster: string;
   supplier_type: string;
+  discovery_channel?: string | null;
   languages: string[];
   specialties: string[];
   stated_moq: number | null;
@@ -289,6 +307,19 @@ export interface SupplierCreatePayload {
   project_id?: string;
   specialties?: string[];
   gstin?: string;
+  discovery_channel?: DiscoveryChannel;
+  source_url?: string;
+}
+
+export interface BusinessCardParseResponse {
+  name: string | null;
+  city: string | null;
+  state: string | null;
+  website_or_email: string | null;
+  claimed_capabilities: string | null;
+  preferred_language: string;
+  gstin: string | null;
+  raw_text?: string | null;
 }
 
 export interface SupplierDiscoverResponse {
@@ -636,6 +667,20 @@ export function createSupplier(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+}
+
+export function parseSupplierBusinessCard(
+  file: File
+): Promise<BusinessCardParseResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  return requestJson<BusinessCardParseResponse>(
+    "/api/suppliers/parse-business-card",
+    {
+      method: "POST",
+      body: form,
+    }
+  );
 }
 
 export function updateSupplierLanguage(

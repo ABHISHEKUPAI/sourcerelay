@@ -422,8 +422,11 @@ export function ProjectWorkspaceClient({
           <TabsContent value="decision">
             <DecisionClarificationTab
               projectId={project.id}
+              activeSpecVersion={project.active_spec_version}
+              destination={`${project.destination_city}, ${project.destination_country}`}
               suppliers={suppliers}
               reports={reports}
+              auditEvents={project.audit_events}
               onUpdated={reloadWorkspace}
               onNavigateTab={(tab) => setActiveTab(tab)}
               onOpenCredibility={(sup) => setDossierSupplierId(sup.id)}

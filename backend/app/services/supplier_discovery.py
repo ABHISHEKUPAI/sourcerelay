@@ -568,6 +568,8 @@ def _persist_candidate(
         name=candidate.name.strip()[:200],
         cluster=_format_cluster(candidate.city, candidate.state),
         supplier_type=candidate.supplier_type,
+        discovery_channel="Live Discovery",
+        source_url=candidate.source_url,
         languages=languages,
         specialties=[candidate.claimed_capabilities] if candidate.claimed_capabilities else [category],
         stated_moq=candidate.estimated_moq,
@@ -582,6 +584,7 @@ def _persist_candidate(
         profile_metadata={
             "is_demo_data": False,
             "source_type": "live_web_discovery",
+            "discovery_channel": "Live Discovery",
             "discovered_at": discovered_at,
             "source_url": candidate.source_url,
             "source_domain": domain,

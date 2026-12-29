@@ -162,10 +162,10 @@ export default function OverviewPage() {
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-              A one-stop sourcing bridge connecting international buyers with
-              Indian factories, manufacturing clusters, trade expos, and
-              verified quotes—so buyers save 20–30% and local MSMEs grow
-              globally.
+              IndiaMART, Alibaba, and trade expos help you find Indian factories.
+              SourceRelay is the multilingual verification workbench you use
+              after you find them—turning messy PDFs and regional voice notes
+              into safe, cost-effective export orders.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -200,6 +200,26 @@ export default function OverviewPage() {
                   Explore Clusters &amp; Expos
                 </Button>
               </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-border bg-card/75 px-3 py-2 text-xs text-muted-foreground">
+              <span className="font-mono text-[11px] font-semibold text-foreground">
+                Works alongside:
+              </span>
+              <span>IndiaMART</span>
+              <span>·</span>
+              <span>Alibaba</span>
+              <span>·</span>
+              <span>Global Sources</span>
+              <span>·</span>
+              <span>Bharat Tex / Expos</span>
+              <span>·</span>
+              <span>WhatsApp</span>
+              <span>·</span>
+              <span>Email</span>
+              <span className="font-mono text-[11px] text-primary">
+                (Zero supplier signup required)
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-4 pt-2 font-mono text-[11px] text-muted-foreground">
