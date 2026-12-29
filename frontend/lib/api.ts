@@ -6,8 +6,31 @@
  * All Sarvam AI keys and upstream calls live strictly inside `backend/app/sarvam/`.
  */
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+const DEFAULT_API_BASE_URL =
+  process.env.NODE_ENV === "production"
+    ? "https://sourcerelay-backend.vercel.app"
+    : "http://localhost:8000";
+
+function normalizeApiBaseUrl(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim().replace(/^["']+|["']+$/g, "");
+  if (!trimmed) return DEFAULT_API_BASE_URL;
+
+  // Extract URL target if a markdown link like `[label](https://...)` was pasted into env vars.
+  const mdLinkMatch = /^\[[^\]]*\]\((https?:\/\/[^)\s]+)\)\/*$/i.exec(trimmed);
+  const candidate = mdLinkMatch ? mdLinkMatch[1] : trimmed;
+
+  // Strip any accidental surrounding brackets/whitespace and trailing slashes.
+  const cleaned = candidate
+    .replace(/\/+$/, "")
+    .replace(/^[\[\]\s]+|[\[\]\s]+$/g, "")
+    .replace(/\/+$/, "");
+
+  return cleaned || DEFAULT_API_BASE_URL;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(
+  process.env.NEXT_PUBLIC_API_BASE_URL
+);
 
 export const MISSING_VALUE = "missing" as const;
 
