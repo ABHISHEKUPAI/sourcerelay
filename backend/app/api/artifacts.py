@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -27,7 +28,12 @@ from app.schemas.sourcing import (
     SupplierRead,
     normalize_language_code,
 )
+from app.services.landed_cost import (
+    LandedCostInputs,
+    estimate_supplier_landed_cost,
+)
 from app.services.project_service import (
+    get_active_spec,
     ingest_supplier_artifact,
     recompute_project_compliance,
     validate_uploaded_file,
@@ -377,38 +383,96 @@ def download_artifact_file(
     )
 
 
-def _serialize_reports(reports) -> list[dict]:
-    return [
-        {
-            "supplier_id": r.supplier_id,
-            "supplier_name": r.supplier_name,
-            "supplier_type": r.supplier_type,
-            "spec_version": r.spec_version,
-            "technical_status": r.technical_status,
-            "commercial_summary": r.commercial_summary,
-            "technical_values": r.technical_values,
-            "evidence_summary": r.evidence_summary,
-            "contradictions_count": r.contradictions_count,
-            "guardrail_flags_count": r.guardrail_flags_count,
-            "quoted_spec_versions": r.quoted_spec_versions,
-            "is_stale_spec": r.is_stale_spec,
-            "critical_count": r.critical_count,
-            "deviations": [
-                {
-                    "axis": d.axis,
-                    "field_name": d.field_name,
-                    "severity": d.severity,
-                    "expected_value": d.expected_value,
-                    "observed_value": d.observed_value,
-                    "rule_code": d.rule_code,
-                    "explanation": d.explanation,
-                    "evidence": d.evidence,
-                }
-                for d in r.deviations
-            ],
-        }
-        for r in reports
-    ]
+class LandedCostEstimateRequest(BaseModel):
+    illustrative_packaging_usd: float | None = None
+    illustrative_inland_usd: float | None = None
+    illustrative_export_handling_usd: float | None = None
+    illustrative_freight_usd: float | None = None
+    illustrative_insurance_usd: float | None = None
+    import_duty_pct: float | None = None
+    import_duty_usd: float | None = None
+    inr_per_usd: float | None = None
+
+
+def _serialize_landed_cost(est) -> dict:
+    return {
+        "supplier_id": est.supplier_id,
+        "supplier_name": est.supplier_name,
+        "order_quantity": est.order_quantity,
+        "incoterm_code": est.incoterm_code,
+        "incoterm_raw": est.incoterm_raw,
+        "can_calculate_reliably": est.can_calculate_reliably,
+        "status_message": est.status_message,
+        "has_illustrative_assumptions": est.has_illustrative_assumptions,
+        "estimated_landed_total_usd": est.estimated_landed_total_usd,
+        "effective_landed_unit_usd": est.effective_landed_unit_usd,
+        "supplier_quoted_subtotal_usd": est.supplier_quoted_subtotal_usd,
+        "lines": [
+            {
+                "key": line.key,
+                "label": line.label,
+                "amount_usd": line.amount_usd,
+                "tag": line.tag,
+                "note": line.note,
+            }
+            for line in est.lines
+        ],
+    }
+
+
+def _serialize_reports(
+    reports,
+    *,
+    spec_data: dict | None = None,
+    landed_inputs: LandedCostInputs | None = None,
+) -> list[dict]:
+    out = []
+    for r in reports:
+        landed = (
+            _serialize_landed_cost(
+                estimate_supplier_landed_cost(
+                    supplier_id=r.supplier_id,
+                    supplier_name=r.supplier_name,
+                    spec_data=spec_data or {},
+                    commercial_summary=r.commercial_summary,
+                    inputs=landed_inputs,
+                )
+            )
+            if spec_data is not None
+            else None
+        )
+        out.append(
+            {
+                "supplier_id": r.supplier_id,
+                "supplier_name": r.supplier_name,
+                "supplier_type": r.supplier_type,
+                "spec_version": r.spec_version,
+                "technical_status": r.technical_status,
+                "commercial_summary": r.commercial_summary,
+                "technical_values": r.technical_values,
+                "evidence_summary": r.evidence_summary,
+                "contradictions_count": r.contradictions_count,
+                "guardrail_flags_count": r.guardrail_flags_count,
+                "quoted_spec_versions": r.quoted_spec_versions,
+                "is_stale_spec": r.is_stale_spec,
+                "critical_count": r.critical_count,
+                "landed_cost": landed,
+                "deviations": [
+                    {
+                        "axis": d.axis,
+                        "field_name": d.field_name,
+                        "severity": d.severity,
+                        "expected_value": d.expected_value,
+                        "observed_value": d.observed_value,
+                        "rule_code": d.rule_code,
+                        "explanation": d.explanation,
+                        "evidence": d.evidence,
+                    }
+                    for d in r.deviations
+                ],
+            }
+        )
+    return out
 
 
 @router.post("/projects/{project_id}/compare")
@@ -417,20 +481,71 @@ def run_project_comparison(project_id: UUID, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    spec = get_active_spec(db, project)
     reports = recompute_project_compliance(db, project)
     db.commit()
-    return {"project_id": str(project_id), "suppliers": _serialize_reports(reports)}
+    return {
+        "project_id": str(project_id),
+        "suppliers": _serialize_reports(reports, spec_data=spec.spec_data),
+    }
 
 
 @router.get("/projects/{project_id}/comparison")
 def get_project_comparison(project_id: UUID, db: Session = Depends(get_db)):
     """
     Return the transparent multi-axis comparison matrix (Technical, Commercial,
-    Evidence/Missing, Contradictions, Guardrail flags) — no opaque single AI score.
+    Evidence/Missing, Contradictions, Guardrail flags, Landed Cost) — no opaque single AI score.
     """
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    spec = get_active_spec(db, project)
     reports = recompute_project_compliance(db, project)
     db.commit()
-    return {"project_id": str(project_id), "suppliers": _serialize_reports(reports)}
+    return {
+        "project_id": str(project_id),
+        "suppliers": _serialize_reports(reports, spec_data=spec.spec_data),
+    }
+
+
+@router.post("/projects/{project_id}/landed-cost")
+def estimate_project_landed_costs(
+    project_id: UUID,
+    payload: LandedCostEstimateRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Pure deterministic Python landed-cost breakdown honoring quoted Incoterms,
+    declared extra fees, buyer-supplied illustrative freight/FX/duty inputs,
+    and strict Missing-vs-Illustrative-vs-Supplier-Quoted honesty rules.
+    """
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    spec = get_active_spec(db, project)
+    reports = recompute_project_compliance(db, project)
+    db.commit()
+
+    inputs = LandedCostInputs(
+        illustrative_packaging_usd=payload.illustrative_packaging_usd,
+        illustrative_inland_usd=payload.illustrative_inland_usd,
+        illustrative_export_handling_usd=payload.illustrative_export_handling_usd,
+        illustrative_freight_usd=payload.illustrative_freight_usd,
+        illustrative_insurance_usd=payload.illustrative_insurance_usd,
+        import_duty_pct=payload.import_duty_pct,
+        import_duty_usd=payload.import_duty_usd,
+        inr_per_usd=payload.inr_per_usd,
+    )
+    estimates = [
+        _serialize_landed_cost(
+            estimate_supplier_landed_cost(
+                supplier_id=r.supplier_id,
+                supplier_name=r.supplier_name,
+                spec_data=spec.spec_data,
+                commercial_summary=r.commercial_summary,
+                inputs=inputs,
+            )
+        )
+        for r in reports
+    ]
+    return {"project_id": str(project_id), "estimates": estimates}

@@ -376,6 +376,45 @@ export interface ProjectDetail extends Project {
   audit_events: AuditEvent[];
 }
 
+export type LandedCostTag =
+  | "Supplier-Quoted"
+  | "DEMO / ILLUSTRATIVE"
+  | "Missing";
+
+export interface LandedCostLineItem {
+  key: string;
+  label: string;
+  amount_usd: number | null;
+  tag: LandedCostTag;
+  note: string;
+}
+
+export interface LandedCostEstimate {
+  supplier_id: string;
+  supplier_name: string;
+  order_quantity: number | null;
+  incoterm_code: string | null;
+  incoterm_raw: string | null;
+  can_calculate_reliably: boolean;
+  status_message: string | null;
+  has_illustrative_assumptions: boolean;
+  estimated_landed_total_usd: number | null;
+  effective_landed_unit_usd: number | null;
+  supplier_quoted_subtotal_usd: number | null;
+  lines: LandedCostLineItem[];
+}
+
+export interface LandedCostInputsPayload {
+  illustrative_packaging_usd?: number | null;
+  illustrative_inland_usd?: number | null;
+  illustrative_export_handling_usd?: number | null;
+  illustrative_freight_usd?: number | null;
+  illustrative_insurance_usd?: number | null;
+  import_duty_pct?: number | null;
+  import_duty_usd?: number | null;
+  inr_per_usd?: number | null;
+}
+
 export interface SupplierComparisonReport {
   supplier_id: string;
   supplier_name: string;
@@ -407,6 +446,7 @@ export interface SupplierComparisonReport {
   quoted_spec_versions?: number[];
   is_stale_spec?: boolean;
   critical_count?: number;
+  landed_cost?: LandedCostEstimate | null;
   deviations: Deviation[];
 }
 
@@ -690,6 +730,20 @@ export function runProjectComparison(
   return requestJson<ComparisonResponse>(`/api/projects/${projectId}/compare`, {
     method: "POST",
   });
+}
+
+export function estimateProjectLandedCost(
+  projectId: string,
+  payload: LandedCostInputsPayload
+): Promise<{ project_id: string; estimates: LandedCostEstimate[] }> {
+  return requestJson<{ project_id: string; estimates: LandedCostEstimate[] }>(
+    `/api/projects/${projectId}/landed-cost`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export function getPendingClarifications(

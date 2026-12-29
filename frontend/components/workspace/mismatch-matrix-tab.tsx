@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   ArrowRight,
+  Calculator,
   CheckCircle2,
   GitCompare,
   RefreshCw,
@@ -10,6 +11,8 @@ import {
   TriangleAlert,
   XCircle,
 } from "lucide-react";
+
+import { LandedCostPanel } from "@/components/workspace/landed-cost-panel";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -450,6 +453,7 @@ export function MismatchMatrixTab({
   onSelectEvidence,
 }: MismatchMatrixTabProps) {
   const [running, setRunning] = useState(false);
+  const [showLandedCost, setShowLandedCost] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleRecompute = async () => {
@@ -501,18 +505,30 @@ export function MismatchMatrixTab({
             </CardDescription>
           </div>
           {reports.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-border"
-              onClick={() => void handleRecompute()}
-              disabled={running}
-            >
-              <RefreshCw
-                className={`size-3.5 ${running ? "animate-spin" : ""}`}
-              />
-              Re-check Quotes
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant={showLandedCost ? "default" : "outline"}
+                size="sm"
+                className={showLandedCost ? "" : "border-border"}
+                onClick={() => setShowLandedCost((prev) => !prev)}
+              >
+                <Calculator className="size-3.5" />
+                Landed Cost Estimator
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-border"
+                onClick={() => void handleRecompute()}
+                disabled={running}
+              >
+                <RefreshCw
+                  className={`size-3.5 ${running ? "animate-spin" : ""}`}
+                />
+                Re-check Quotes
+              </Button>
+            </div>
           )}
         </CardHeader>
         <CardContent>
@@ -642,6 +658,11 @@ export function MismatchMatrixTab({
           )}
         </CardContent>
       </Card>
+
+      {/* Transparent Landed-Cost Estimator */}
+      {reports.length > 0 && showLandedCost && (
+        <LandedCostPanel projectId={projectId} reports={reports} />
+      )}
 
       {/* Clean Mismatch & Risk Highlights */}
       {reports.some((r) => r.deviations.length > 0) && (
