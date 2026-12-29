@@ -1127,8 +1127,8 @@ export function SuppliersUploadsTab({
                           variant="outline"
                           className={
                             isFlagged
-                              ? "gap-1 border-rose-200 bg-rose-50 text-rose-700"
-                              : "gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
+                              ? "gap-1 border-rose-200 bg-rose-50 font-mono text-[11px] font-semibold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/45 dark:text-rose-300"
+                              : "gap-1 border-emerald-200 bg-emerald-50 font-mono text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/45 dark:text-emerald-300"
                           }
                         >
                           {isFlagged ? (
@@ -1136,7 +1136,7 @@ export function SuppliersUploadsTab({
                           ) : (
                             <ShieldCheck className="size-3" />
                           )}
-                          {isFlagged ? "Blocked" : "Verified Safe"}
+                          {isFlagged ? "INJECTION BLOCKED" : "VERIFIED SAFE"}
                         </Badge>
                         {onSelectCitation && (
                           <Button
@@ -1194,9 +1194,9 @@ export function SuppliersUploadsTab({
                             <Badge
                               key={k}
                               variant="outline"
-                              className={`text-[11px] font-normal ${
+                              className={`font-mono text-[11px] font-normal tabular-nums ${
                                 isMissing
-                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                  ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/45 dark:text-amber-300"
                                   : "border-border bg-secondary/50 text-foreground/85"
                               }`}
                             >

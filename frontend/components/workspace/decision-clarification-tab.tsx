@@ -529,10 +529,10 @@ export function DecisionClarificationTab({
                         variant="outline"
                         className={
                           rep.technical_status === "compliant"
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            ? "border-emerald-200 bg-emerald-50 font-mono text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/45 dark:text-emerald-300"
                             : rep.technical_status === "non_compliant"
-                              ? "border-rose-200 bg-rose-50 text-rose-700"
-                              : "border-amber-200 bg-amber-50 text-amber-800"
+                              ? "border-rose-200 bg-rose-50 font-mono text-[11px] font-semibold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/45 dark:text-rose-300"
+                              : "border-amber-200 bg-amber-50 font-mono text-[11px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/45 dark:text-amber-300"
                         }
                       >
                         {rep.technical_status === "compliant" && (
@@ -545,12 +545,12 @@ export function DecisionClarificationTab({
                           <TriangleAlert className="mr-1 size-3" />
                         )}
                         {rep.technical_status === "compliant"
-                          ? "Compliant"
+                          ? "COMPLIANT"
                           : rep.technical_status === "non_compliant"
-                            ? "Non-Compliant"
-                            : "Insufficient Data"}
+                            ? "NON-COMPLIANT"
+                            : "INSUFFICIENT DATA"}
                       </Badge>
-                      <span className="font-mono text-sm font-semibold text-foreground">
+                      <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
                         {rep.commercial_summary.unit_price_usd === MISSING_VALUE
                           ? "Price missing"
                           : `$${Number(rep.commercial_summary.unit_price_usd).toFixed(2)}`}
@@ -829,29 +829,37 @@ export function DecisionClarificationTab({
           )}
 
           {approvalResult && (
-            <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-              <Badge
-                variant="outline"
-                className="border-emerald-200 bg-emerald-100 text-emerald-800"
-              >
-                {approvalResult.approved
-                  ? "Approved & Synthesized"
-                  : "Draft Discarded"}
-              </Badge>
+            <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-2xs dark:border-emerald-800/60 dark:bg-emerald-950/35">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge
+                  variant="outline"
+                  className="border-emerald-200 bg-emerald-100 font-mono text-xs font-semibold text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-900/60 dark:text-emerald-200"
+                >
+                  {approvalResult.approved
+                    ? "Approved & Synthesized"
+                    : "Draft Discarded"}
+                </Badge>
+                {approvalResult.approved && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    Logged to immutable audit trail
+                  </span>
+                )}
+              </div>
 
               {approvalResult.approved && (
                 <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-1 rounded-lg border border-border bg-card p-3.5 text-sm">
-                    <p className="text-xs font-medium text-muted-foreground">
+                  <div className="space-y-1.5 rounded-xl border border-border bg-card p-4 text-sm shadow-2xs">
+                    <p className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Approved English Message
                     </p>
-                    <p className="text-foreground">
+                    <p className="leading-relaxed text-foreground">
                       {approvalResult.final_english}
                     </p>
                   </div>
                   {(approvalResult.translated_text ?? approvalResult.hindi_text) && (
-                    <div className="space-y-1 rounded-lg border border-border bg-card p-3.5 text-sm">
-                      <p className="text-xs font-medium text-muted-foreground">
+                    <div className="space-y-1.5 rounded-xl border border-slate-800 bg-[#0d141b] p-4 text-sm text-slate-100 shadow-2xs">
+                      <p className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                        Approved{" "}
                         {
                           LANGUAGE_ROUTING[
                             normalizeLanguageCode(
@@ -860,9 +868,9 @@ export function DecisionClarificationTab({
                             )
                           ].shortLabel
                         }{" "}
-                        Translation (mayura:v1)
+                        Reply (mayura:v1)
                       </p>
-                      <p className="text-foreground">
+                      <p className="leading-relaxed text-slate-100">
                         {approvalResult.translated_text ??
                           approvalResult.hindi_text}
                       </p>
@@ -872,20 +880,25 @@ export function DecisionClarificationTab({
               )}
 
               {approvalResult.audio_base64 && approvalResult.audio_mime_type && (
-                <div className="space-y-2 rounded-lg border border-border bg-card p-3.5">
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-foreground/85">
-                    <Volume2 className="size-3.5 text-foreground/85" />
-                    Spoken{" "}
-                    {
-                      LANGUAGE_ROUTING[
-                        normalizeLanguageCode(
-                          approvalResult.target_language_code,
-                          targetLanguage
-                        )
-                      ].shortLabel
-                    }{" "}
-                    Clarification (bulbul:v4-flash)
-                  </p>
+                <div className="space-y-2.5 rounded-xl border border-primary/35 bg-card p-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-primary">
+                      <Volume2 className="size-4 text-primary" />
+                      Approved{" "}
+                      {
+                        LANGUAGE_ROUTING[
+                          normalizeLanguageCode(
+                            approvalResult.target_language_code,
+                            targetLanguage
+                          )
+                        ].shortLabel
+                      }{" "}
+                      Reply · Bulbul Voice (bulbul:v4-flash)
+                    </p>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      Ready to send to factory
+                    </span>
+                  </div>
                   <audio
                     controls
                     className="w-full"

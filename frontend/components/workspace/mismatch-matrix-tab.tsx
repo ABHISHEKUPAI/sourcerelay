@@ -433,11 +433,11 @@ function resolveCellState(
 
 const TONE_CLASSES: Record<CellState["tone"], string> = {
   compliant:
-    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300",
+    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80 dark:border-emerald-800/60 dark:bg-emerald-950/45 dark:text-emerald-300 dark:hover:bg-emerald-900/50",
   mismatch:
-    "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300",
+    "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/80 dark:border-rose-800/60 dark:bg-rose-950/45 dark:text-rose-300 dark:hover:bg-rose-900/50",
   missing:
-    "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300",
+    "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/80 dark:border-amber-800/60 dark:bg-amber-950/45 dark:text-amber-300 dark:hover:bg-amber-900/50",
   neutral:
     "border-border bg-secondary/50 text-foreground/85 hover:bg-secondary",
 };
@@ -494,15 +494,20 @@ export function MismatchMatrixTab({
   return (
     <div className="space-y-6">
       <Card className="border-border bg-card shadow-2xs">
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
           <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
-              <GitCompare className="size-4 text-foreground/85" />
-              Supplier Comparison
-            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+                <GitCompare className="size-4 text-primary" />
+                Supplier Comparison Matrix
+              </CardTitle>
+              <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                Click any cell for proof
+              </span>
+            </div>
             <CardDescription className="text-xs text-muted-foreground">
-              Click any cell to open its Evidence Record with PDF bounding-box
-              highlighting or voice recording proof.
+              Every figure links directly to its PDF bounding box, voice
+              recording, or deterministic rule.
             </CardDescription>
           </div>
           {reports.length > 0 && (
@@ -606,8 +611,11 @@ export function MismatchMatrixTab({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {dynamicRows.map((row) => (
-                    <tr key={row.key}>
-                      <td className="py-3 pr-4 text-xs font-medium text-muted-foreground">
+                    <tr
+                      key={row.key}
+                      className="transition-colors hover:bg-emerald-50/40 dark:hover:bg-white/5"
+                    >
+                      <td className="py-3.5 pr-4 text-xs font-medium text-muted-foreground">
                         {row.label}
                       </td>
                       {reports.map((rep) => {
@@ -622,7 +630,7 @@ export function MismatchMatrixTab({
                         return (
                           <td
                             key={`${rep.supplier_id}-${row.key}`}
-                            className="px-3 py-2.5"
+                            className="px-3 py-3"
                           >
                             <button
                               type="button"
@@ -633,22 +641,22 @@ export function MismatchMatrixTab({
                                   evidence: cell.evidence,
                                 })
                               }
-                              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${TONE_CLASSES[cell.tone]}`}
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs font-medium tabular-nums transition-colors ${TONE_CLASSES[cell.tone]}`}
                             >
                               {cell.tone === "compliant" && (
-                                <CheckCircle2 className="size-3 shrink-0" />
+                                <CheckCircle2 className="size-3.5 shrink-0" />
                               )}
                               {cell.tone === "mismatch" && (
-                                <XCircle className="size-3 shrink-0" />
+                                <XCircle className="size-3.5 shrink-0" />
                               )}
                               {cell.tone === "missing" && (
-                                <TriangleAlert className="size-3 shrink-0" />
+                                <TriangleAlert className="size-3.5 shrink-0" />
                               )}
                               <span>{cell.display}</span>
                             </button>
                             {row.key === "unit_price_usd" &&
                               rep.commercial_summary.fx_note && (
-                                <p className="mt-1 text-[10px] text-muted-foreground">
+                                <p className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">
                                   {rep.commercial_summary.fx_note}
                                 </p>
                               )}
@@ -715,10 +723,10 @@ export function MismatchMatrixTab({
                               variant="outline"
                               className={
                                 isCritical || isCertWarning
-                                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                                  ? "border-rose-200 bg-rose-50 font-mono text-[11px] text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/45 dark:text-rose-300"
                                   : isMissing
-                                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                                    : "border-border bg-secondary/50 text-foreground/85"
+                                    ? "border-amber-200 bg-amber-50 font-mono text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/45 dark:text-amber-300"
+                                    : "border-border bg-secondary/50 font-mono text-[11px] text-foreground/85"
                               }
                             >
                               {dev.axis === "security_guardrail" && (

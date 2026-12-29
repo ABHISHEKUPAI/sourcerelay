@@ -148,24 +148,30 @@ export default function OverviewPage() {
         {/* Single-Viewport Hero + Whole-Bridge Interactive Preview */}
         <section className="grid min-h-[calc(100vh-4.5rem)] items-center gap-10 py-10 lg:grid-cols-12 lg:py-12">
           {/* Left Column: Editorial Hero */}
-          <div className="space-y-6 lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-md border border-border bg-secondary/75 px-3 py-1 font-mono text-[11px] font-medium text-primary">
-              <Sparkles className="size-3" />
+          <div className="space-y-5 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/80 px-3.5 py-1 font-mono text-xs font-medium text-primary">
+              <Sparkles className="size-3.5" />
               <span>
-                Global Importers × Indian Manufacturers · Powered by Sarvam AI
+                AI Co-Pilot for India-to-Global Sourcing · Powered by 7 Sarvam AI Models
               </span>
             </div>
 
-            <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-[2.85rem]">
-              Source directly from India—in every language, with zero
-              guesswork.
+            <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-[2.75rem]">
+              Source directly from Indian factories—every spec verified, every
+              language understood.
             </h1>
 
-            <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-              IndiaMART, Alibaba, and trade expos help you find Indian factories.
-              SourceRelay is the multilingual verification workbench you use
-              after you find them—turning messy PDFs and regional voice notes
-              into safe, cost-effective export orders.
+            <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground">
+              IndiaMART, Alibaba, and trade expos help you find Indian
+              manufacturers. SourceRelay is the verification workbench you use
+              next—turning messy PDFs, regional voice notes, and quotes into
+              transparent, cost-saving export decisions without middlemen or
+              factory onboarding.
+            </p>
+
+            <p className="font-mono text-xs font-medium tracking-tight text-primary">
+              Every requirement checked · Every supplier claim traced to
+              evidence · Every language understood
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -175,7 +181,7 @@ export default function OverviewPage() {
                     size="lg"
                     className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
                   >
-                    Open Demo Workspace
+                    Launch Live Demo Workspace
                     <ArrowRight className="size-4" />
                   </Button>
                 </Link>
@@ -185,7 +191,7 @@ export default function OverviewPage() {
                   onClick={() => setDialogOpen(true)}
                   className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
                 >
-                  Open Demo Workspace
+                  Launch Live Demo Workspace
                   <ArrowRight className="size-4" />
                 </Button>
               )}
@@ -197,35 +203,36 @@ export default function OverviewPage() {
                   size="lg"
                   className="h-11 rounded-xl border-border bg-card px-5 text-sm font-semibold text-foreground hover:bg-secondary"
                 >
-                  Explore Clusters &amp; Expos
+                  Explore Indian Clusters &amp; Expos
                 </Button>
               </Link>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-border bg-card/75 px-3 py-2 text-xs text-muted-foreground">
-              <span className="font-mono text-[11px] font-semibold text-foreground">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/85 px-3.5 py-2.5 text-xs text-muted-foreground">
+              <span className="font-mono text-xs font-semibold text-foreground">
                 Works alongside:
               </span>
-              <span>IndiaMART</span>
-              <span>·</span>
-              <span>Alibaba</span>
-              <span>·</span>
-              <span>Global Sources</span>
-              <span>·</span>
-              <span>Bharat Tex / Expos</span>
-              <span>·</span>
-              <span>WhatsApp</span>
-              <span>·</span>
-              <span>Email</span>
-              <span className="font-mono text-[11px] text-primary">
-                (Zero supplier signup required)
-              </span>
+              {[
+                "IndiaMART",
+                "Alibaba",
+                "Global Sources",
+                "Bharat Tex & Expos",
+                "WhatsApp",
+                "Email",
+              ].map((channel) => (
+                <span
+                  key={channel}
+                  className="rounded-md border border-border bg-secondary/50 px-2 py-0.5 text-xs font-medium text-foreground/85"
+                >
+                  {channel}
+                </span>
+              ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2 font-mono text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-4 pt-1 font-mono text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="size-3.5 text-primary" />
-                7 Sarvam AI models
+                Zero supplier signup required
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="size-3.5 text-primary" />
@@ -252,9 +259,9 @@ export default function OverviewPage() {
 
           {/* Right Column: 3 Interactive "Whole Bridge" Preview Cards */}
           <div className="lg:col-span-6">
-            <div className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
               {/* 3-Card Switcher */}
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setActiveBridge("brief_discover")}
@@ -264,11 +271,11 @@ export default function OverviewPage() {
                       : "border-border bg-background/70 text-muted-foreground hover:bg-secondary/45"
                   }`}
                 >
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
-                    01 · Brief
+                  <p className="font-mono text-xs font-semibold text-primary">
+                    01 · Bring
                   </p>
-                  <p className="mt-1 text-xs font-semibold text-foreground">
-                    Discover Factories
+                  <p className="mt-0.5 text-xs font-semibold text-foreground">
+                    Any Supplier
                   </p>
                 </button>
 
@@ -281,11 +288,11 @@ export default function OverviewPage() {
                       : "border-border bg-background/70 text-muted-foreground hover:bg-secondary/45"
                   }`}
                 >
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
-                    02 · Relay
+                  <p className="font-mono text-xs font-semibold text-primary">
+                    02 · Bridge
                   </p>
-                  <p className="mt-1 text-xs font-semibold text-foreground">
-                    Language Bridge
+                  <p className="mt-0.5 text-xs font-semibold text-foreground">
+                    Every Language
                   </p>
                 </button>
 
@@ -298,11 +305,11 @@ export default function OverviewPage() {
                       : "border-border bg-background/70 text-muted-foreground hover:bg-secondary/45"
                   }`}
                 >
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                  <p className="font-mono text-xs font-semibold text-primary">
                     03 · Verify
                   </p>
-                  <p className="mt-1 text-xs font-semibold text-foreground">
-                    Compare &amp; Decide
+                  <p className="mt-0.5 text-xs font-semibold text-foreground">
+                    Save 20–30%
                   </p>
                 </button>
               </div>
@@ -310,61 +317,61 @@ export default function OverviewPage() {
               {/* Active Bridge Preview Card */}
               <div className="mt-4">
                 {activeBridge === "brief_discover" && (
-                  <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
+                  <div className="space-y-4 rounded-xl border border-border bg-background/60 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
                         <p className="text-sm font-semibold text-foreground">
-                          01 · Brief &amp; Discover
+                          01 · Bring Any Supplier
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          Turn plain ideas into structured specs &amp; real
-                          Indian manufacturers.
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          Paste a marketplace link, snap an expo business card,
+                          or discover Indian factories directly.
                         </p>
                       </div>
-                      <Badge className="rounded-md bg-primary/12 font-mono text-[10px] font-semibold text-primary">
+                      <Badge className="rounded-md bg-primary/12 font-mono text-xs font-semibold text-primary">
                         <Compass className="mr-1 size-3" />
-                        Live Cluster Match
+                        Zero Onboarding
                       </Badge>
                     </div>
 
-                    <div className="rounded-lg border border-border bg-card p-3">
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <div className="rounded-lg border border-border bg-card p-3.5">
+                      <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                         Buyer Spec (Auto-Structured)
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
-                        <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 text-foreground">
+                      <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-xs tabular-nums">
+                        <span className="rounded-md border border-border bg-secondary/60 px-2.5 py-0.5 text-foreground">
                           Qty: 1,000 pcs
                         </span>
-                        <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 text-foreground">
+                        <span className="rounded-md border border-border bg-secondary/60 px-2.5 py-0.5 text-foreground">
                           220 GSM · 100% Cotton
                         </span>
-                        <span className="rounded-md border border-[#d97706]/40 bg-[#d97706]/10 px-2 py-0.5 text-amber-800 dark:text-amber-300">
+                        <span className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300">
                           Incoterm: Missing
                         </span>
                       </div>
                     </div>
 
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <div className="rounded-lg border border-border bg-card p-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-border bg-card p-3.5">
                         <p className="text-xs font-semibold text-foreground">
                           Kaveri Knitwear Mills
                         </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Tiruppur, TN · AEPC Member
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Tiruppur, TN · via IndiaMART
                         </p>
-                        <p className="mt-1.5 font-mono text-[10px] font-semibold text-primary">
-                          Credibility: 3/4 · Direct Mill
+                        <p className="mt-1.5 font-mono text-xs font-semibold text-primary">
+                          Direct Mill · Tamil / Hindi
                         </p>
                       </div>
-                      <div className="rounded-lg border border-border bg-card p-3">
+                      <div className="rounded-lg border border-border bg-card p-3.5">
                         <p className="text-xs font-semibold text-foreground">
                           Noyyal Cotton Exports
                         </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Tiruppur, TN · Bharat Tex
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Tiruppur, TN · Trade Expo Card
                         </p>
-                        <p className="mt-1.5 font-mono text-[10px] font-semibold text-primary">
-                          Speaks Hindi &amp; Tamil
+                        <p className="mt-1.5 font-mono text-xs font-semibold text-primary">
+                          Scanned via sarvam-vision-v1
                         </p>
                       </div>
                     </div>
@@ -372,52 +379,55 @@ export default function OverviewPage() {
                 )}
 
                 {activeBridge === "language_bridge" && (
-                  <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
+                  <div className="space-y-4 rounded-xl border border-border bg-background/60 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
                         <p className="text-sm font-semibold text-foreground">
                           02 · Two-Way Language Bridge
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          Buyer stays in English; factory speaks &amp; hears
-                          Hindi, Tamil, or Gujarati.
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          Buyers stay in English; factories speak and hear
+                          Hindi, Tamil, Gujarati, or Malayalam—never needing
+                          English.
                         </p>
                       </div>
-                      <Badge className="rounded-md bg-primary/12 font-mono text-[10px] font-semibold text-primary">
+                      <Badge className="rounded-md bg-primary/12 font-mono text-xs font-semibold text-primary">
                         <ArrowLeftRight className="mr-1 size-3" />
                         Saaras + Mayura + Bulbul
                       </Badge>
                     </div>
 
-                    <div className="space-y-2">
-                      <div className="rounded-lg border border-border bg-card p-3">
+                    <div className="space-y-2.5">
+                      <div className="rounded-lg border border-border bg-card p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                            Factory Voice Note (Hindi → English)
+                          <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                            Original Factory Audio (Hindi → English)
                           </span>
-                          <span className="font-mono text-[10px] text-primary">
+                          <span className="font-mono text-xs tabular-nums text-primary">
                             00:00–00:18
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-foreground">
+                        <p className="mt-1.5 text-xs leading-relaxed text-foreground">
                           &ldquo;220 GSM combed cotton confirmed at{" "}
-                          <span className="font-mono font-semibold">$4.20</span>
+                          <span className="font-mono font-semibold tabular-nums">
+                            $4.20
+                          </span>
                           /pc; MOQ is{" "}
-                          <span className="font-mono font-semibold text-[#d97706]">
+                          <span className="font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                             1,500 pcs
                           </span>
                           .&rdquo;
                         </p>
                       </div>
 
-                      <div className="rounded-lg border border-primary/35 bg-secondary/65 p-3">
+                      <div className="rounded-lg border border-primary/35 bg-secondary/65 p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-primary">
-                            Approved Buyer Reply (English → Spoken Hindi)
+                          <span className="font-mono text-xs uppercase tracking-wider text-primary">
+                            Approved Hindi Reply (Bulbul Voice)
                           </span>
-                          <Volume2 className="size-3.5 text-primary" />
+                          <Volume2 className="size-4 text-primary" />
                         </div>
-                        <p className="mt-1 text-xs text-foreground">
+                        <p className="mt-1.5 text-xs leading-relaxed text-foreground">
                           &ldquo;क्या आप 1,000 पीस और CIF लंदन दर की पुष्टि कर
                           सकते हैं?&rdquo;
                         </p>
@@ -427,60 +437,61 @@ export default function OverviewPage() {
                 )}
 
                 {activeBridge === "verify_decide" && (
-                  <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
+                  <div className="space-y-4 rounded-xl border border-border bg-background/60 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
                         <p className="text-sm font-semibold text-foreground">
-                          03 · Verify &amp; Decide
+                          03 · Verify &amp; Save 20–30%
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          One clear comparison with proof linked to every quote,
-                          spec, and cost.
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          Compare true landed costs, catch hidden fees or spec
+                          gaps with PDF/audio proof, and export a spec-locked
+                          Draft PO.
                         </p>
                       </div>
-                      <Badge className="rounded-md bg-primary/12 font-mono text-[10px] font-semibold text-primary">
+                      <Badge className="rounded-md bg-primary/12 font-mono text-xs font-semibold text-primary">
                         <FileCheck2 className="mr-1 size-3" />
                         Source-Linked Proof
                       </Badge>
                     </div>
 
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <div className="rounded-lg border border-primary/40 bg-secondary/55 p-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-800/60 dark:bg-emerald-950/35">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[11px] font-semibold text-primary">
-                            Compliant
+                          <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                            COMPLIANT
                           </span>
-                          <span className="font-mono text-xs font-bold text-foreground">
+                          <span className="font-mono text-xs font-bold tabular-nums text-foreground">
                             $4.35 CIF
                           </span>
                         </div>
                         <p className="mt-1 text-xs font-semibold text-foreground">
                           Kaveri Knitwear Mills
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
                           220 GSM · Labels incl. · GOTS valid
                         </p>
                       </div>
 
-                      <div className="rounded-lg border border-[#c9252c]/35 bg-[#c9252c]/8 p-3">
+                      <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3.5 dark:border-rose-800/60 dark:bg-rose-950/35">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[11px] font-semibold text-[#c9252c]">
-                            Spec &amp; Fee Alert
+                          <span className="font-mono text-xs font-semibold text-rose-700 dark:text-rose-300">
+                            NON-COMPLIANT
                           </span>
-                          <span className="font-mono text-xs font-bold text-[#c9252c]">
+                          <span className="font-mono text-xs font-bold tabular-nums text-rose-700 dark:text-rose-300">
                             $3.50 FOB
                           </span>
                         </div>
                         <p className="mt-1 text-xs font-semibold text-foreground">
                           Deccan Apparel (Trader)
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[#c9252c]">
+                        <p className="mt-0.5 font-mono text-xs tabular-nums text-rose-700 dark:text-rose-300">
                           200 GSM · +$0.25 labels · Cert mismatch
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-800 bg-[#0d141b] px-3 py-2 font-mono text-[11px] text-emerald-300">
+                    <div className="rounded-lg border border-slate-800 bg-[#0d141b] px-3.5 py-2.5 font-mono text-xs text-emerald-300">
                       ✓ Every value links back to exact PDF page, bounding box,
                       or voice timestamp.
                     </div>

@@ -315,9 +315,9 @@ export function LandedCostPanel({ projectId, reports }: LandedCostPanelProps) {
 
                 {est.can_calculate_reliably &&
                 est.estimated_landed_total_usd !== null ? (
-                  <div className="rounded-lg border border-border bg-card p-3">
+                  <div className="rounded-lg border border-border bg-card p-3.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-lg font-bold text-foreground">
+                      <span className="font-mono text-lg font-bold tabular-nums text-foreground">
                         $
                         {est.estimated_landed_total_usd.toLocaleString(
                           undefined,
@@ -325,13 +325,13 @@ export function LandedCostPanel({ projectId, reports }: LandedCostPanelProps) {
                         )}
                       </span>
                       {est.effective_landed_unit_usd !== null && (
-                        <span className="font-mono text-xs font-semibold text-primary">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-primary">
                           ${est.effective_landed_unit_usd.toFixed(2)}/unit
                           landed
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {est.has_illustrative_assumptions
                         ? "Includes buyer DEMO / ILLUSTRATIVE logistics inputs."
                         : "100% Supplier-Quoted terms for quoted Incoterm scope."}
@@ -369,7 +369,7 @@ export function LandedCostPanel({ projectId, reports }: LandedCostPanelProps) {
                           {line.note}
                         </p>
                       </div>
-                      <span className="shrink-0 font-mono text-xs font-semibold text-foreground">
+                      <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-foreground">
                         {line.amount_usd !== null
                           ? `$${line.amount_usd.toLocaleString(undefined, {
                               minimumFractionDigits: 2,

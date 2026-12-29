@@ -295,10 +295,10 @@ export function ProjectWorkspaceClient({
               {quarantinedCount > 0 && (
                 <Badge
                   variant="outline"
-                  className="gap-1 rounded-md border-[#c9252c]/40 bg-[#c9252c]/10 font-mono text-[#c9252c]"
+                  className="gap-1 rounded-md border-[#c9252c]/40 bg-[#c9252c]/10 font-mono text-[#c9252c] dark:border-rose-700/60 dark:bg-rose-950/50 dark:text-rose-300"
                 >
                   <ShieldAlert className="size-3" />
-                  {quarantinedCount} Blocked
+                  {quarantinedCount} Injection Blocked
                 </Badge>
               )}
             </div>
@@ -316,7 +316,7 @@ export function ProjectWorkspaceClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             <SarvamNavbarBadge />
             {hasTiruppurDemoSuppliers && (
               <Button

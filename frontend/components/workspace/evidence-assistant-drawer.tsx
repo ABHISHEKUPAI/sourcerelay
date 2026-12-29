@@ -426,11 +426,11 @@ export function EvidenceAssistantDrawer({
                 )}
 
                 {fileUrl && isVoice && (
-                  <div className="space-y-3 rounded-xl border border-border bg-secondary/25 p-3.5">
+                  <div className="space-y-3.5 rounded-xl border border-primary/30 bg-secondary/40 p-4 shadow-2xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <span className="flex items-center gap-1.5 font-mono text-xs font-semibold text-foreground">
                         <Volume2 className="size-4 text-primary" />
-                        Supplier Voice Note Recording
+                        Original Factory Audio
                       </span>
                       <a
                         href={fileUrl}
@@ -442,22 +442,24 @@ export function EvidenceAssistantDrawer({
                         <ExternalLink className="size-3" />
                       </a>
                     </div>
-                    <audio controls className="w-full" src={fileUrl} />
+                    <div className="rounded-lg border border-border bg-card p-2">
+                      <audio controls className="w-full" src={fileUrl} />
+                    </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {matchedArtifact.raw_text && (
-                        <div className="space-y-1 rounded-lg border border-slate-800 bg-[#0d141b] p-3 text-xs text-slate-200">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                        <div className="space-y-1.5 rounded-lg border border-slate-800 bg-[#0d141b] p-3.5 text-xs text-slate-200">
+                          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
                             Original Regional Transcript (
                             {matchedArtifact.source_language ?? "saaras:v4"})
                           </p>
-                          <p className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-slate-100">
+                          <p className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-slate-100">
                             {matchedArtifact.raw_text}
                           </p>
                         </div>
                       )}
                       {matchedArtifact.translated_text && (
-                        <div className="space-y-1 rounded-lg border border-border bg-card p-3 text-xs">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-primary">
+                        <div className="space-y-1.5 rounded-lg border border-border bg-card p-3.5 text-xs shadow-2xs">
+                          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
                             English Translation (mayura:v1)
                           </p>
                           <p className="whitespace-pre-wrap leading-relaxed text-foreground">

@@ -364,7 +364,8 @@ export function getCredibilitySummary(
       certAlertDetails,
       pillLabel: "EXPIRED / NEEDS REVIEW",
       pillTone: "rose",
-      pillClassName: "border-rose-200 bg-rose-50 text-rose-700",
+      pillClassName:
+        "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/45 dark:text-rose-300",
     };
   }
 
@@ -397,7 +398,8 @@ export function getCredibilitySummary(
       certAlertDetails: [],
       pillLabel: `DOCUMENT PROVIDED · ${score}/4`,
       pillTone: "emerald",
-      pillClassName: "border-sky-200 bg-sky-50 text-sky-800",
+      pillClassName:
+        "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/45 dark:text-sky-300",
     };
   }
 
@@ -408,7 +410,8 @@ export function getCredibilitySummary(
       certAlertDetails: [],
       pillLabel: "NOT PROVIDED",
       pillTone: "slate",
-      pillClassName: "border-slate-200 bg-slate-100 text-slate-600",
+      pillClassName:
+        "border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
     };
   }
 
@@ -418,6 +421,7 @@ export function getCredibilitySummary(
     certAlertDetails: [],
     pillLabel: `Trust: ${score}/4`,
     pillTone: "emerald",
-    pillClassName: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    pillClassName:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/45 dark:text-emerald-300",
   };
 }
