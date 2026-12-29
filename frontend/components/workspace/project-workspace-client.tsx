@@ -138,7 +138,7 @@ export function ProjectWorkspaceClient({
     return (
       <div className="min-h-screen bg-background">
         <TopNavbar onOpenHowToUse={() => setHowToOpen(true)} />
-        <main className="mx-auto flex min-h-[70vh] max-w-6xl items-center justify-center px-6">
+        <main className="mx-auto flex min-h-[70vh] max-w-7xl items-center justify-center px-6">
           <p className="font-mono text-sm text-muted-foreground">
             Loading workspace…
           </p>
@@ -213,7 +213,7 @@ export function ProjectWorkspaceClient({
 
       {/* Project Workspace Context Header */}
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <Link
@@ -350,22 +350,34 @@ export function ProjectWorkspaceClient({
       </header>
 
       {/* Clean Horizontal Stepper Tabs */}
-      <main className="mx-auto max-w-6xl px-6 py-7">
+      <main className="mx-auto max-w-7xl px-6 py-7">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList
             variant="line"
-            className="w-full justify-start gap-4 overflow-x-auto border-b border-border bg-transparent p-0"
+            className="h-auto w-full flex-wrap justify-start gap-6 overflow-visible border-b border-border bg-transparent p-0 group-data-horizontal/tabs:h-auto"
           >
-            <TabsTrigger value="spec" className="px-1 pb-3 pt-1 text-sm">
+            <TabsTrigger
+              value="spec"
+              className="flex-none px-1 pb-3 pt-1 text-sm after:bottom-[-1px]"
+            >
               1. Product Spec
             </TabsTrigger>
-            <TabsTrigger value="suppliers" className="px-1 pb-3 pt-1 text-sm">
+            <TabsTrigger
+              value="suppliers"
+              className="flex-none px-1 pb-3 pt-1 text-sm after:bottom-[-1px]"
+            >
               2. Discover &amp; Upload
             </TabsTrigger>
-            <TabsTrigger value="matrix" className="px-1 pb-3 pt-1 text-sm">
+            <TabsTrigger
+              value="matrix"
+              className="flex-none px-1 pb-3 pt-1 text-sm after:bottom-[-1px]"
+            >
               3. Review &amp; Compare
             </TabsTrigger>
-            <TabsTrigger value="decision" className="px-1 pb-3 pt-1 text-sm">
+            <TabsTrigger
+              value="decision"
+              className="flex-none px-1 pb-3 pt-1 text-sm after:bottom-[-1px]"
+            >
               4. Speak &amp; Decide
             </TabsTrigger>
           </TabsList>

@@ -131,7 +131,7 @@ export function SpecIntakeTab({
   >("text");
   const [submittingIntake, setSubmittingIntake] = useState(false);
   const [savingSpec, setSavingSpec] = useState(false);
-  const [showCommercial, setShowCommercial] = useState(true);
+  const [showCommercial, setShowCommercial] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -662,197 +662,234 @@ export function SpecIntakeTab({
                 or parse a brief on the left.
               </p>
             ) : (
-              <div className="space-y-2.5">
-                {(formState.technical_specs ?? []).map((item, idx) => {
-                  const isMissing =
-                    item.value === null ||
-                    item.value === undefined ||
-                    item.value === MISSING_VALUE ||
-                    item.value === "";
-                  const isNumericRule =
-                    item.rule_type === "numeric_min" ||
-                    item.rule_type === "numeric_max" ||
-                    item.rule_type === "numeric_tolerance";
-                  return (
-                    <div
-                      key={`${item.key}-${idx}`}
-                      className="grid items-end gap-2.5 rounded-lg border border-border bg-secondary/50/40 p-3 sm:grid-cols-12"
-                    >
-                      <div className="space-y-1 sm:col-span-3">
-                        <FieldLabelWithCitation
-                          htmlFor={`tech-label-${idx}`}
-                          label="Attribute"
-                          isMissing={isMissing}
-                          citation={
-                            item.source_citation || evidence[item.key] || null
-                          }
-                        />
-                        <Input
-                          id={`tech-label-${idx}`}
-                          className="h-8 border-border bg-card text-xs"
-                          value={item.label}
-                          placeholder="e.g. ECT Strength"
-                          onChange={(e) => {
-                            const label = e.target.value;
-                            const key = label
-                              .trim()
-                              .toLowerCase()
-                              .replace(/[^a-z0-9]+/g, "_")
-                              .replace(/^_|_$/g, "");
-                            updateTechRow(idx, {
-                              label,
-                              key: key || item.key,
-                            });
-                          }}
-                        />
-                      </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="w-[32%] py-2 pr-3 font-medium">
+                        Specification
+                      </th>
+                      <th className="w-[30%] py-2 px-2 font-medium">Target</th>
+                      <th className="w-[32%] py-2 px-2 font-medium">Rule</th>
+                      <th className="w-[6%] py-2 pl-2 text-right font-medium">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {(formState.technical_specs ?? []).map((item, idx) => {
+                      const isMissing =
+                        item.value === null ||
+                        item.value === undefined ||
+                        item.value === MISSING_VALUE ||
+                        item.value === "";
+                      const isNumericRule =
+                        item.rule_type === "numeric_min" ||
+                        item.rule_type === "numeric_max" ||
+                        item.rule_type === "numeric_tolerance";
+                      const citation =
+                        item.source_citation || evidence[item.key] || null;
+                      const snippet =
+                        typeof citation === "string"
+                          ? citation
+                          : citation?.raw_snippet ?? null;
 
-                      <div className="space-y-1 sm:col-span-3">
-                        <Label
-                          htmlFor={`tech-val-${idx}`}
-                          className="text-xs text-muted-foreground"
+                      return (
+                        <tr
+                          key={`${item.key}-${idx}`}
+                          className="group transition-colors hover:bg-secondary/25"
                         >
-                          Target Value
-                        </Label>
-                        {item.rule_type === "boolean" ? (
-                          <select
-                            id={`tech-val-${idx}`}
-                            className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs outline-none"
-                            value={
-                              item.value === true
-                                ? "true"
-                                : item.value === false
-                                  ? "false"
-                                  : ""
-                            }
-                            onChange={(e) =>
-                              updateTechRow(idx, {
-                                value:
-                                  e.target.value === "true"
-                                    ? true
-                                    : e.target.value === "false"
-                                      ? false
-                                      : null,
-                              })
-                            }
-                          >
-                            <option value="">Unspecified</option>
-                            <option value="true">Included / Yes</option>
-                            <option value="false">No / Excluded</option>
-                          </select>
-                        ) : (
-                          <Input
-                            id={`tech-val-${idx}`}
-                            type={isNumericRule ? "number" : "text"}
-                            step="any"
-                            className="h-8 border-border bg-card text-xs"
-                            value={
-                              item.value === null || item.value === undefined
-                                ? ""
-                                : String(item.value)
-                            }
-                            placeholder="Unspecified"
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              if (!raw) {
-                                updateTechRow(idx, { value: null });
-                              } else if (isNumericRule) {
-                                updateTechRow(idx, { value: Number(raw) });
-                              } else {
-                                updateTechRow(idx, { value: raw });
-                              }
-                            }}
-                          />
-                        )}
-                      </div>
+                          {/* Specification */}
+                          <td className="py-2 pr-3 align-middle">
+                            <div className="flex items-center gap-1.5">
+                              <Input
+                                id={`tech-label-${idx}`}
+                                aria-label="Specification name"
+                                className="h-8 rounded-none border-0 border-b border-border/50 bg-transparent px-1.5 text-xs font-medium text-foreground shadow-none hover:border-border focus-visible:border-primary focus-visible:ring-0 dark:bg-transparent"
+                                value={item.label}
+                                placeholder="e.g. ECT Strength"
+                                onChange={(e) => {
+                                  const label = e.target.value;
+                                  const key = label
+                                    .trim()
+                                    .toLowerCase()
+                                    .replace(/[^a-z0-9]+/g, "_")
+                                    .replace(/^_|_$/g, "");
+                                  updateTechRow(idx, {
+                                    label,
+                                    key: key || item.key,
+                                  });
+                                }}
+                              />
+                              {snippet && (
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <span className="inline-flex shrink-0 cursor-help items-center text-muted-foreground hover:text-foreground" />
+                                    }
+                                  >
+                                    <Info className="size-3.5" />
+                                  </TooltipTrigger>
+                                  <TooltipContent
+                                    side="top"
+                                    className="max-w-xs text-xs"
+                                  >
+                                    Source quote: &quot;{snippet}&quot;
+                                  </TooltipContent>
+                                </Tooltip>
+                              )}
+                              {isMissing && (
+                                <Badge
+                                  variant="outline"
+                                  className="h-4 shrink-0 border-amber-200 bg-amber-50 px-1.5 text-[10px] font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
+                                >
+                                  Missing
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
 
-                      <div className="space-y-1 sm:col-span-2">
-                        <Label
-                          htmlFor={`tech-unit-${idx}`}
-                          className="text-xs text-muted-foreground"
-                        >
-                          Unit
-                        </Label>
-                        <Input
-                          id={`tech-unit-${idx}`}
-                          className="h-8 border-border bg-card text-xs"
-                          value={item.unit ?? ""}
-                          placeholder="GSM / mm / ECT"
-                          onChange={(e) =>
-                            updateTechRow(idx, {
-                              unit: e.target.value || null,
-                            })
-                          }
-                        />
-                      </div>
+                          {/* Target (Value + Unit) */}
+                          <td className="px-2 py-2 align-middle">
+                            <div className="flex items-center gap-2">
+                              {item.rule_type === "boolean" ? (
+                                <select
+                                  id={`tech-val-${idx}`}
+                                  aria-label="Target value"
+                                  className="h-8 w-full cursor-pointer rounded-none border-0 border-b border-border/50 bg-transparent px-1 text-xs text-foreground outline-none transition-colors hover:border-border focus:border-primary dark:[&>option]:bg-[#101922]"
+                                  value={
+                                    item.value === true
+                                      ? "true"
+                                      : item.value === false
+                                        ? "false"
+                                        : ""
+                                  }
+                                  onChange={(e) =>
+                                    updateTechRow(idx, {
+                                      value:
+                                        e.target.value === "true"
+                                          ? true
+                                          : e.target.value === "false"
+                                            ? false
+                                            : null,
+                                    })
+                                  }
+                                >
+                                  <option value="">Unspecified</option>
+                                  <option value="true">Included / Yes</option>
+                                  <option value="false">No / Excluded</option>
+                                </select>
+                              ) : (
+                                <>
+                                  <Input
+                                    id={`tech-val-${idx}`}
+                                    aria-label="Target value"
+                                    type={isNumericRule ? "number" : "text"}
+                                    step="any"
+                                    className="h-8 min-w-0 flex-1 rounded-none border-0 border-b border-border/50 bg-transparent px-1.5 font-mono text-xs tabular-nums shadow-none hover:border-border focus-visible:border-primary focus-visible:ring-0 dark:bg-transparent"
+                                    value={
+                                      item.value === null ||
+                                      item.value === undefined
+                                        ? ""
+                                        : String(item.value)
+                                    }
+                                    placeholder="Target"
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      if (!raw) {
+                                        updateTechRow(idx, { value: null });
+                                      } else if (isNumericRule) {
+                                        updateTechRow(idx, {
+                                          value: Number(raw),
+                                        });
+                                      } else {
+                                        updateTechRow(idx, { value: raw });
+                                      }
+                                    }}
+                                  />
+                                  <Input
+                                    id={`tech-unit-${idx}`}
+                                    aria-label="Unit"
+                                    className="h-8 w-20 shrink-0 rounded-none border-0 border-b border-border/50 bg-transparent px-1.5 font-mono text-xs text-muted-foreground shadow-none hover:border-border focus-visible:border-primary focus-visible:text-foreground focus-visible:ring-0 dark:bg-transparent"
+                                    value={item.unit ?? ""}
+                                    placeholder="unit"
+                                    onChange={(e) =>
+                                      updateTechRow(idx, {
+                                        unit: e.target.value || null,
+                                      })
+                                    }
+                                  />
+                                </>
+                              )}
+                            </div>
+                          </td>
 
-                      <div className="space-y-1 sm:col-span-2">
-                        <Label
-                          htmlFor={`tech-rule-${idx}`}
-                          className="text-xs text-muted-foreground"
-                        >
-                          Rule
-                        </Label>
-                        <select
-                          id={`tech-rule-${idx}`}
-                          className="flex h-8 w-full rounded-lg border border-border bg-card px-2 text-xs outline-none"
-                          value={item.rule_type}
-                          onChange={(e) =>
-                            updateTechRow(idx, {
-                              rule_type: e.target.value as RuleType,
-                            })
-                          }
-                        >
-                          <option value="exact">Exact Match</option>
-                          <option value="numeric_min">Minimum (≥)</option>
-                          <option value="numeric_max">Maximum (≤)</option>
-                          <option value="numeric_tolerance">Tolerance (±)</option>
-                          <option value="boolean">Yes / No</option>
-                        </select>
-                      </div>
+                          {/* Rule (+ inline Tolerance when applicable) */}
+                          <td className="px-2 py-2 align-middle">
+                            <div className="flex items-center gap-2">
+                              <select
+                                id={`tech-rule-${idx}`}
+                                aria-label="Rule"
+                                className="h-8 min-w-[145px] flex-1 cursor-pointer rounded-none border-0 border-b border-border/50 bg-transparent px-1 text-xs text-foreground outline-none transition-colors hover:border-border focus:border-primary dark:[&>option]:bg-[#101922]"
+                                value={item.rule_type}
+                                onChange={(e) =>
+                                  updateTechRow(idx, {
+                                    rule_type: e.target.value as RuleType,
+                                  })
+                                }
+                              >
+                                <option value="exact">Exact Match</option>
+                                <option value="numeric_min">Minimum (≥)</option>
+                                <option value="numeric_max">Maximum (≤)</option>
+                                <option value="numeric_tolerance">
+                                  Tolerance (±)
+                                </option>
+                                <option value="boolean">Yes / No</option>
+                              </select>
+                              {item.rule_type === "numeric_tolerance" && (
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <span className="font-mono text-xs text-muted-foreground">
+                                    ±
+                                  </span>
+                                  <Input
+                                    id={`tech-tol-${idx}`}
+                                    aria-label="Tolerance"
+                                    type="number"
+                                    step="any"
+                                    className="h-8 w-16 rounded-none border-0 border-b border-border/50 bg-transparent px-1.5 font-mono text-xs tabular-nums shadow-none hover:border-border focus-visible:border-primary focus-visible:ring-0 dark:bg-transparent"
+                                    value={item.tolerance ?? ""}
+                                    placeholder="0"
+                                    onChange={(e) =>
+                                      updateTechRow(idx, {
+                                        tolerance: e.target.value
+                                          ? Number(e.target.value)
+                                          : null,
+                                      })
+                                    }
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </td>
 
-                      <div className="flex items-end gap-1.5 sm:col-span-2">
-                        {item.rule_type === "numeric_tolerance" ? (
-                          <div className="flex-1 space-y-1">
-                            <Label
-                              htmlFor={`tech-tol-${idx}`}
-                              className="text-xs text-muted-foreground"
+                          {/* Action */}
+                          <td className="py-2 pl-2 text-right align-middle">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground opacity-70 transition-opacity hover:text-rose-600 group-hover:opacity-100"
+                              onClick={() => removeTechRow(idx)}
+                              title="Remove specification"
                             >
-                              ± Tol
-                            </Label>
-                            <Input
-                              id={`tech-tol-${idx}`}
-                              type="number"
-                              step="any"
-                              className="h-8 border-border bg-card text-xs"
-                              value={item.tolerance ?? ""}
-                              placeholder="0"
-                              onChange={(e) =>
-                                updateTechRow(idx, {
-                                  tolerance: e.target.value
-                                    ? Number(e.target.value)
-                                    : null,
-                                })
-                              }
-                            />
-                          </div>
-                        ) : (
-                          <div className="flex-1" />
-                        )}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-muted-foreground hover:text-rose-600"
-                          onClick={() => removeTechRow(idx)}
-                          title="Remove specification"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
