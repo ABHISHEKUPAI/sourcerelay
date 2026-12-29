@@ -35,6 +35,7 @@ import {
   Artifact,
   EvidenceReference,
   ProjectDetail,
+  SelectedCellEvidence,
   Supplier,
   SupplierComparisonReport,
   getProject,
@@ -75,6 +76,8 @@ export function ProjectWorkspaceClient({
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(
     null
   );
+  const [selectedEvidence, setSelectedEvidence] =
+    useState<SelectedCellEvidence | null>(null);
   const [dossierSupplierId, setDossierSupplierId] = useState<string | null>(
     null
   );
@@ -347,6 +350,7 @@ export function ProjectWorkspaceClient({
               onSelectCitation={(artifact) => {
                 setSelectedArtifact(artifact);
                 setSelectedCitation(null);
+                setSelectedEvidence(null);
                 setDrawerMode("evidence");
                 setDrawerOpen(true);
               }}
@@ -358,13 +362,16 @@ export function ProjectWorkspaceClient({
             <MismatchMatrixTab
               projectId={project.id}
               specData={activeSpec?.spec_data ?? null}
+              activeSpecVersion={project.active_spec_version}
+              suppliers={suppliers}
               reports={reports}
               artifacts={project.artifacts}
               onRecompared={reloadWorkspace}
               onGoToUploads={() => setActiveTab("suppliers")}
-              onSelectEvidence={({ citation, artifact }) => {
+              onSelectEvidence={({ citation, artifact, evidence }) => {
                 setSelectedCitation(citation ?? null);
                 setSelectedArtifact(artifact ?? null);
+                setSelectedEvidence(evidence ?? null);
                 setDrawerMode("evidence");
                 setDrawerOpen(true);
               }}
@@ -395,7 +402,7 @@ export function ProjectWorkspaceClient({
       />
 
       <EvidenceAssistantDrawer
-        key={`${drawerMode}-${selectedArtifact?.id ?? selectedCitation?.document_name ?? "none"}`}
+        key={`${drawerMode}-${selectedEvidence?.fieldKey ?? "none"}-${selectedEvidence?.supplierId ?? "none"}-${selectedArtifact?.id ?? selectedCitation?.document_name ?? "none"}`}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         projectId={project.id}
@@ -403,10 +410,12 @@ export function ProjectWorkspaceClient({
         auditEvents={project.audit_events}
         selectedCitation={selectedCitation}
         selectedArtifact={selectedArtifact}
+        selectedEvidence={selectedEvidence}
         initialMode={drawerMode}
         onSelectArtifact={(art) => {
           setSelectedArtifact(art);
           setSelectedCitation(null);
+          setSelectedEvidence(null);
         }}
       />
 

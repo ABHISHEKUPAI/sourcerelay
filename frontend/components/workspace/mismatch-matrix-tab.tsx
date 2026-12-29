@@ -23,9 +23,14 @@ import {
 import {
   Artifact,
   Deviation,
+  EvidenceComparisonResult,
   EvidenceReference,
+  EvidenceSourceType,
+  EvidenceTierLabel,
   MISSING_VALUE,
   ProductSpecData,
+  SelectedCellEvidence,
+  Supplier,
   SupplierComparisonReport,
   runProjectComparison,
 } from "@/lib/api";
@@ -40,6 +45,8 @@ import {
 interface MismatchMatrixTabProps {
   projectId: string;
   specData: ProductSpecData | null;
+  activeSpecVersion: number;
+  suppliers?: Supplier[];
   reports: SupplierComparisonReport[];
   artifacts: Artifact[];
   onRecompared: () => Promise<void>;
@@ -47,6 +54,7 @@ interface MismatchMatrixTabProps {
   onSelectEvidence: (payload: {
     citation?: EvidenceReference | null;
     artifact?: Artifact | null;
+    evidence?: SelectedCellEvidence | null;
   }) => void;
 }
 
@@ -55,6 +63,7 @@ interface CellState {
   tone: "compliant" | "mismatch" | "missing" | "neutral";
   citation: EvidenceReference | null;
   artifact: Artifact | null;
+  evidence: SelectedCellEvidence;
 }
 
 interface DynamicRow {
@@ -105,14 +114,125 @@ function getFieldArtifactAndRef(
     }
   }
   const fallback =
-    artifacts.find((a) => a.supplier_id === supplierId) ?? null;
+    getLatestSafeArtifact(supplierId, artifacts) ??
+    artifacts.find((a) => a.supplier_id === supplierId) ??
+    null;
   return { artifact: fallback, citation: null };
+}
+
+function detectSourceType(artifact: Artifact | null): EvidenceSourceType {
+  if (!artifact) return "Manual";
+  const type = artifact.artifact_type.toLowerCase();
+  const fname = artifact.filename.toLowerCase();
+  if (type.includes("voice") || /\.(wav|mp3|ogg|m4a|webm)$/.test(fname)) {
+    return "Voice Note";
+  }
+  if (type.includes("image") || /\.(png|jpg|jpeg|webp)$/.test(fname)) {
+    return "Image";
+  }
+  if (type.includes("pdf") || fname.endsWith(".pdf")) {
+    return "PDF";
+  }
+  return "Manual";
+}
+
+function detectEvidenceTier(
+  artifact: Artifact | null,
+  supplier: Supplier | undefined
+): EvidenceTierLabel {
+  if (!artifact) {
+    return supplier?.project_id == null ||
+      supplier?.profile_metadata?.is_demo_data === true
+      ? "DEMO DATA"
+      : "SELF-DECLARED";
+  }
+  if (
+    artifact.artifact_type === "text_message" ||
+    artifact.artifact_type === "manual"
+  ) {
+    return "SELF-DECLARED";
+  }
+  return "DOCUMENT PROVIDED";
+}
+
+function formatRequestedValue(
+  row: DynamicRow,
+  specData: ProductSpecData | null
+): string {
+  if (!specData) return "Not specified";
+  if (row.kind === "status") {
+    return `Compliant with Spec v${specData ? "active" : "1"}`;
+  }
+  if (row.kind === "commercial") {
+    if (row.key === "unit_price_usd") {
+      return specData.target_unit_price_usd === MISSING_VALUE
+        ? "Open / Buyer Target Unset"
+        : `<= $${Number(specData.target_unit_price_usd).toFixed(2)}/unit`;
+    }
+    if (row.key === "moq") {
+      return specData.quantity === MISSING_VALUE
+        ? "Missing"
+        : `<= ${Number(specData.quantity).toLocaleString()} pcs`;
+    }
+    if (row.key === "lead_time_days") {
+      return specData.max_lead_time_days === MISSING_VALUE
+        ? "Open / Target Unset"
+        : `<= ${specData.max_lead_time_days} days`;
+    }
+    if (row.key === "incoterm") {
+      return specData.incoterm === MISSING_VALUE
+        ? `Delivered to ${specData.destination}`
+        : String(specData.incoterm);
+    }
+  }
+  const tech = (specData.technical_specs ?? []).find((t) => t.key === row.key);
+  if (!tech || tech.value === null || tech.value === undefined) {
+    return "Not specified";
+  }
+  const base = formatDynamicSpecValue(tech.value, tech.unit);
+  if (tech.rule_type === "numeric_min") return `>= ${base}`;
+  if (tech.rule_type === "numeric_max") return `<= ${base}`;
+  if (tech.rule_type === "numeric_tolerance" && tech.tolerance) {
+    return `${base} (±${tech.tolerance})`;
+  }
+  return base;
+}
+
+function recommendNextAction(
+  comparisonResult: EvidenceComparisonResult,
+  row: DynamicRow,
+  rep: SupplierComparisonReport,
+  matchingDevs: Deviation[]
+): string {
+  if (comparisonResult === "CONTRADICTION DETECTED") {
+    return `Clarify conflicting ${row.label} claims across uploaded documents in Tab 4 before shortlisting.`;
+  }
+  if (comparisonResult === "STALE AGAINST CURRENT SPEC") {
+    return `Request an updated quote aligned to the current Spec version in Tab 4.`;
+  }
+  if (comparisonResult === "NON-COMPLIANT") {
+    const primary = matchingDevs[0];
+    if (primary?.rule_code === "PROMPT_INJECTION_QUARANTINED") {
+      return "Keep document quarantined; request a clean, verified quotation PDF.";
+    }
+    if (primary?.rule_code === "INCOTERM_DELIVERY_GAP") {
+      return "Confirm international freight & destination Incoterm (CIF/DDP) or model freight in Landed Cost Estimator.";
+    }
+    return `Send a targeted clarification in Tab 4 asking ${rep.supplier_name} to revise ${row.label}.`;
+  }
+  if (comparisonResult === "INSUFFICIENT DATA") {
+    return `Request written confirmation for ${row.label} from ${rep.supplier_name} in Tab 4.`;
+  }
+  return `Term matches active spec (${rep.supplier_name}); ready for commercial & trust verification.`;
 }
 
 function resolveCellState(
   rep: SupplierComparisonReport,
   row: DynamicRow,
-  artifacts: Artifact[]
+  artifacts: Artifact[],
+  specData: ProductSpecData | null,
+  activeSpecVersion: number,
+  supplier: Supplier | undefined
 ): CellState {
   if (row.kind === "status") {
     const fallbackArt =
@@ -120,38 +240,80 @@ function resolveCellState(
       artifacts.find((a) => a.supplier_id === rep.supplier_id) ??
       null;
 
-    if (
+    const isBlocked =
       rep.guardrail_flags_count > 0 &&
-      rep.evidence_summary.safe_artifact_count === 0
-    ) {
-      return {
-        display: "Blocked",
-        tone: "mismatch",
-        citation: null,
-        artifact: fallbackArt,
-      };
+      rep.evidence_summary.safe_artifact_count === 0;
+    const hasContradiction = rep.contradictions_count > 0;
+    const isStale = Boolean(rep.is_stale_spec);
+
+    let display = "Insufficient Data";
+    let tone: CellState["tone"] = "missing";
+    let comparisonResult: EvidenceComparisonResult = "INSUFFICIENT DATA";
+    let reason = `Missing ${rep.evidence_summary.fields_missing_count} required term(s) across uploaded quotes.`;
+
+    if (isBlocked) {
+      display = "Blocked";
+      tone = "mismatch";
+      comparisonResult = "NON-COMPLIANT";
+      reason =
+        "Uploaded document was quarantined by sarvam-prism security screening.";
+    } else if (rep.technical_status === "non_compliant") {
+      display = "Non-Compliant";
+      tone = "mismatch";
+      comparisonResult = hasContradiction
+        ? "CONTRADICTION DETECTED"
+        : "NON-COMPLIANT";
+      reason =
+        rep.deviations[0]?.explanation ??
+        "One or more critical specification or contradiction blockers were detected.";
+    } else if (isStale) {
+      display =
+        rep.technical_status === "compliant"
+          ? "Compliant (Stale Spec)"
+          : "Stale Spec";
+      tone = "missing";
+      comparisonResult = "STALE AGAINST CURRENT SPEC";
+      reason = `Supplier quoted against Spec v${rep.quoted_spec_versions?.[0] ?? 1}, while active project spec is v${activeSpecVersion}.`;
+    } else if (rep.technical_status === "compliant") {
+      display = "Compliant";
+      tone = "compliant";
+      comparisonResult = "COMPLIANT";
+      reason =
+        "All technical and commercial requirements verified against active specification.";
     }
-    if (rep.technical_status === "compliant") {
-      return {
-        display: "Compliant",
-        tone: "compliant",
-        citation: null,
-        artifact: fallbackArt,
-      };
-    }
-    if (rep.technical_status === "non_compliant") {
-      return {
-        display: "Non-Compliant",
-        tone: "mismatch",
-        citation: null,
-        artifact: fallbackArt,
-      };
-    }
-    return {
-      display: "Insufficient Data",
-      tone: "missing",
+
+    const evidence: SelectedCellEvidence = {
+      supplierId: rep.supplier_id,
+      supplierName: rep.supplier_name,
+      fieldKey: row.key,
+      fieldLabel: row.label,
+      requestedValue: `Compliant with Spec v${activeSpecVersion}`,
+      supplierStatedValue: display,
+      comparisonResult,
+      deterministicReason: reason,
+      recommendedNextAction: recommendNextAction(
+        comparisonResult,
+        row,
+        rep,
+        rep.deviations
+      ),
+      sourceType: detectSourceType(fallbackArt),
+      fileName: fallbackArt?.filename ?? "No file uploaded",
+      pageOrTimestamp: fallbackArt ? "Summary" : "N/A",
+      extractionConfidence: null,
+      evidenceTier: detectEvidenceTier(fallbackArt, supplier),
+      specVersionUsed: fallbackArt?.spec_version ?? rep.quoted_spec_versions?.[0] ?? null,
+      activeSpecVersion,
       citation: null,
       artifact: fallbackArt,
+    };
+
+    return {
+      display,
+      tone,
+      citation: null,
+      artifact: fallbackArt,
+      evidence,
     };
   }
 
@@ -172,47 +334,115 @@ function resolveCellState(
   }
 
   const fieldDevs = rep.deviations.filter((d) => d.field_name === row.key);
-  const hasIssue = fieldDevs.some(
+  const contradictionDev = fieldDevs.find((d) => d.axis === "contradiction");
+  const issueDev = fieldDevs.find(
     (d) =>
       d.axis !== "evidence_missing" &&
       (d.severity === "critical" || d.severity === "warning")
   );
+  const missingDev = fieldDevs.find((d) => d.axis === "evidence_missing");
+  const resolvedCitation = citation ?? fieldDevs[0]?.evidence?.[0] ?? null;
 
-  if (rawVal === undefined || rawVal === null || rawVal === MISSING_VALUE) {
-    return {
-      display: "Missing",
-      tone: "missing",
-      citation,
-      artifact,
-    };
-  }
-
-  const display =
-    row.kind === "commercial"
+  const isMissingVal =
+    rawVal === undefined || rawVal === null || rawVal === MISSING_VALUE;
+  const display = isMissingVal
+    ? "Missing"
+    : row.kind === "commercial"
       ? formatFieldValue(row.key, rawVal)
       : formatDynamicSpecValue(rawVal, row.unit);
 
+  const isStaleArtifact =
+    artifact != null && (artifact.spec_version ?? 1) < activeSpecVersion;
+
+  let comparisonResult: EvidenceComparisonResult;
+  let tone: CellState["tone"];
+  let reason: string;
+
+  if (contradictionDev) {
+    comparisonResult = "CONTRADICTION DETECTED";
+    tone = "mismatch";
+    reason = contradictionDev.explanation;
+  } else if (isMissingVal) {
+    comparisonResult = "INSUFFICIENT DATA";
+    tone = "missing";
+    reason =
+      missingDev?.explanation ??
+      `Supplier did not provide verified evidence for ${row.label}.`;
+  } else if (issueDev) {
+    comparisonResult = "NON-COMPLIANT";
+    tone = "mismatch";
+    reason = issueDev.explanation;
+  } else if (isStaleArtifact) {
+    comparisonResult = "STALE AGAINST CURRENT SPEC";
+    tone = "missing";
+    reason = `Quoted against Spec v${artifact?.spec_version ?? 1}; buyer spec is now v${activeSpecVersion}.`;
+  } else {
+    comparisonResult = "COMPLIANT";
+    tone = "compliant";
+    reason = `Verified ${row.label} (${display}) satisfies active Spec v${activeSpecVersion}.`;
+  }
+
+  const pageOrTimestamp = resolvedCitation?.audio_timestamp
+    ? resolvedCitation.audio_timestamp
+    : resolvedCitation?.page
+      ? `Page ${resolvedCitation.page}`
+      : artifact
+        ? "Extracted"
+        : "N/A";
+
+  const evidence: SelectedCellEvidence = {
+    supplierId: rep.supplier_id,
+    supplierName: rep.supplier_name,
+    fieldKey: row.key,
+    fieldLabel: row.label,
+    requestedValue: formatRequestedValue(row, specData),
+    supplierStatedValue: display,
+    comparisonResult,
+    deterministicReason: reason,
+    recommendedNextAction: recommendNextAction(
+      comparisonResult,
+      row,
+      rep,
+      fieldDevs
+    ),
+    sourceType: detectSourceType(artifact),
+    fileName:
+      resolvedCitation?.document_name ?? artifact?.filename ?? "Not provided",
+    pageOrTimestamp,
+    extractionConfidence:
+      resolvedCitation?.confidence ?? (artifact ? 0.85 : null),
+    evidenceTier: detectEvidenceTier(artifact, supplier),
+    specVersionUsed: artifact?.spec_version ?? null,
+    activeSpecVersion,
+    citation: resolvedCitation,
+    artifact,
+  };
+
   return {
     display,
-    tone: hasIssue ? "mismatch" : "compliant",
-    citation: citation ?? fieldDevs[0]?.evidence?.[0] ?? null,
+    tone,
+    citation: resolvedCitation,
     artifact,
+    evidence,
   };
 }
 
 const TONE_CLASSES: Record<CellState["tone"], string> = {
   compliant:
-    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70",
+    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300",
   mismatch:
-    "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70",
+    "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300",
   missing:
-    "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70",
-  neutral: "border-border bg-secondary/50 text-foreground/85 hover:bg-secondary",
+    "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300",
+  neutral:
+    "border-border bg-secondary/50 text-foreground/85 hover:bg-secondary",
 };
 
 export function MismatchMatrixTab({
   projectId,
   specData,
+  activeSpecVersion,
+  suppliers = [],
   reports,
   artifacts,
   onRecompared,
@@ -236,6 +466,8 @@ export function MismatchMatrixTab({
       setRunning(false);
     }
   };
+
+  const supplierById = new Map(suppliers.map((s) => [s.id, s]));
 
   // Build comparison rows dynamically from Universal Fields + Technical Specs[]
   const dynamicRows: DynamicRow[] = [
@@ -264,8 +496,8 @@ export function MismatchMatrixTab({
               Supplier Comparison
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Click any cell to inspect the source PDF excerpt or voice
-              recording.
+              Click any cell to open its Evidence Record with PDF bounding-box
+              highlighting or voice recording proof.
             </CardDescription>
           </div>
           {reports.length > 0 && (
@@ -358,7 +590,14 @@ export function MismatchMatrixTab({
                         {row.label}
                       </td>
                       {reports.map((rep) => {
-                        const cell = resolveCellState(rep, row, artifacts);
+                        const cell = resolveCellState(
+                          rep,
+                          row,
+                          artifacts,
+                          specData,
+                          activeSpecVersion,
+                          supplierById.get(rep.supplier_id)
+                        );
                         return (
                           <td
                             key={`${rep.supplier_id}-${row.key}`}
@@ -370,6 +609,7 @@ export function MismatchMatrixTab({
                                 onSelectEvidence({
                                   citation: cell.citation,
                                   artifact: cell.artifact,
+                                  evidence: cell.evidence,
                                 })
                               }
                               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${TONE_CLASSES[cell.tone]}`}
@@ -471,6 +711,43 @@ export function MismatchMatrixTab({
                                 onSelectEvidence({
                                   citation: dev.evidence[0],
                                   artifact: matchedArt,
+                                  evidence: {
+                                    supplierId: rep.supplier_id,
+                                    supplierName: rep.supplier_name,
+                                    fieldKey: dev.field_name,
+                                    fieldLabel: humanizeField(dev.field_name),
+                                    requestedValue: dev.expected_value,
+                                    supplierStatedValue: dev.observed_value,
+                                    comparisonResult:
+                                      dev.axis === "contradiction"
+                                        ? "CONTRADICTION DETECTED"
+                                        : dev.axis === "evidence_missing"
+                                          ? "INSUFFICIENT DATA"
+                                          : "NON-COMPLIANT",
+                                    deterministicReason: dev.explanation,
+                                    recommendedNextAction: `Clarify ${humanizeField(dev.field_name)} with ${rep.supplier_name} in Tab 4.`,
+                                    sourceType: detectSourceType(matchedArt),
+                                    fileName:
+                                      dev.evidence[0].document_name ??
+                                      matchedArt?.filename ??
+                                      "Unknown",
+                                    pageOrTimestamp:
+                                      dev.evidence[0].audio_timestamp ??
+                                      (dev.evidence[0].page
+                                        ? `Page ${dev.evidence[0].page}`
+                                        : "Extracted"),
+                                    extractionConfidence:
+                                      dev.evidence[0].confidence ?? null,
+                                    evidenceTier: detectEvidenceTier(
+                                      matchedArt,
+                                      supplierById.get(rep.supplier_id)
+                                    ),
+                                    specVersionUsed:
+                                      matchedArt?.spec_version ?? null,
+                                    activeSpecVersion,
+                                    citation: dev.evidence[0],
+                                    artifact: matchedArt,
+                                  },
                                 })
                               }
                               className="text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"

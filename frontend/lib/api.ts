@@ -31,6 +31,41 @@ export interface EvidenceReference {
   confidence: number;
 }
 
+export type EvidenceComparisonResult =
+  | "COMPLIANT"
+  | "NON-COMPLIANT"
+  | "INSUFFICIENT DATA"
+  | "CONTRADICTION DETECTED"
+  | "STALE AGAINST CURRENT SPEC";
+
+export type EvidenceSourceType = "PDF" | "Image" | "Voice Note" | "Manual";
+
+export type EvidenceTierLabel =
+  | "DOCUMENT PROVIDED"
+  | "SELF-DECLARED"
+  | "DEMO DATA";
+
+export interface SelectedCellEvidence {
+  supplierId: string;
+  supplierName: string;
+  fieldKey: string;
+  fieldLabel: string;
+  requestedValue: string;
+  supplierStatedValue: string;
+  comparisonResult: EvidenceComparisonResult;
+  deterministicReason: string;
+  recommendedNextAction: string;
+  sourceType: EvidenceSourceType;
+  fileName: string;
+  pageOrTimestamp: string;
+  extractionConfidence: number | null;
+  evidenceTier: EvidenceTierLabel;
+  specVersionUsed: number | null;
+  activeSpecVersion: number;
+  citation?: EvidenceReference | null;
+  artifact?: Artifact | null;
+}
+
 export type RuleType =
   | "numeric_min"
   | "numeric_max"

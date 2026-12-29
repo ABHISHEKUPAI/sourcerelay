@@ -196,17 +196,40 @@ def _poll_doc_ai_job(
     )
 
 
-def _normalize_bbox(raw_box: Any) -> list[float] | None:
+def _normalize_bbox(
+    raw_box: Any,
+    *,
+    page_width: float | None = None,
+    page_height: float | None = None,
+) -> list[float] | None:
+    coords: list[float] | None = None
     if isinstance(raw_box, list) and len(raw_box) == 4:
         try:
-            return [float(v) for v in raw_box]
+            coords = [float(v) for v in raw_box]
         except (TypeError, ValueError):
             return None
-    if isinstance(raw_box, dict):
-        keys = ("x1", "y1", "x2", "y2")
-        if all(k in raw_box for k in keys):
-            return [float(raw_box[k]) for k in keys]
-    return None
+    elif isinstance(raw_box, dict):
+        if all(k in raw_box for k in ("x1", "y1", "x2", "y2")):
+            coords = [float(raw_box[k]) for k in ("x1", "y1", "x2", "y2")]
+        elif all(k in raw_box for k in ("left", "top", "right", "bottom")):
+            coords = [float(raw_box[k]) for k in ("left", "top", "right", "bottom")]
+        elif all(k in raw_box for k in ("x", "y", "width", "height")):
+            x = float(raw_box["x"])
+            y = float(raw_box["y"])
+            coords = [x, y, x + float(raw_box["width"]), y + float(raw_box["height"])]
+
+    if coords is None:
+        return None
+
+    if max(abs(v) for v in coords) > 1.05 and page_width and page_height:
+        if page_width > 0 and page_height > 0:
+            coords = [
+                round(coords[0] / page_width, 4),
+                round(coords[1] / page_height, 4),
+                round(coords[2] / page_width, 4),
+                round(coords[3] / page_height, 4),
+            ]
+    return coords
 
 
 def _build_evidence_from_annotation(
@@ -242,11 +265,15 @@ def _build_evidence_from_annotation(
                         page = max(1, int(raw_page))
                     except (TypeError, ValueError):
                         page = None
+                pw = first.get("page_width") or first.get("width")
+                ph = first.get("page_height") or first.get("height")
                 bbox = _normalize_bbox(
                     first.get("bbox_norm")
-                    or first.get("bbox")
-                    or first.get("bounding_box")
                     or first.get("region_norm")
+                    or first.get("bbox")
+                    or first.get("bounding_box"),
+                    page_width=float(pw) if pw else None,
+                    page_height=float(ph) if ph else None,
                 )
                 raw_text = first.get("text") or first.get("snippet") or first.get("value")
                 if raw_text:
